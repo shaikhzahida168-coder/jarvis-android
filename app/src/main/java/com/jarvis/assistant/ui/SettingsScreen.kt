@@ -121,7 +121,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             value = thinkModel,
             onValueChange = { thinkModel = it; s.thinkModel = it },
             label = { Text("Thinking model") },
-            supportingText = { Text("Default: ${AppSettings.DEFAULT_THINK_MODEL}") },
+            supportingText = { Text("Default: ${AppSettings.DEFAULT_THINK_MODEL}. If busy, Jarvis uses: ${AppSettings.BACKUP_THINK_MODELS.joinToString()}") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -130,8 +130,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             pingMsg = "Testing ${s.thinkModel}…"
             scope.launch {
                 pingMsg = try {
-                    val ms = withContext(Dispatchers.IO) { GeminiClient.ping(s.apiKey, s.thinkModel) }
-                    "✓ Gemini answered in ${ms / 1000.0} s"
+                    val (ms, model) = withContext(Dispatchers.IO) { GeminiClient.ping(s.apiKey, s.thinkModels()) }
+                    "✓ Gemini answered in ${ms / 1000.0} s" +
+                        if (model != s.thinkModel) " using backup model $model (${s.thinkModel} is busy right now)" else ""
                 } catch (e: Exception) {
                     "✗ ${e.message}"
                 }
@@ -143,7 +144,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             value = ttsModel,
             onValueChange = { ttsModel = it; s.ttsModel = it },
             label = { Text("Voice (TTS) model") },
-            supportingText = { Text("Default: ${AppSettings.DEFAULT_TTS_MODEL}") },
+            supportingText = { Text("Default: ${AppSettings.DEFAULT_TTS_MODEL}. If busy: ${AppSettings.BACKUP_TTS_MODELS.joinToString()}, then phone voice") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )

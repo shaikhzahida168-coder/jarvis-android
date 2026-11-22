@@ -27,6 +27,10 @@ data class BrainResult(
  */
 class JarvisBrain(private val settings: AppSettings) {
 
+    /** The model that answered last (shows in the chat if a backup was used). */
+    var lastModel: String = ""
+        private set
+
     // Last few messages, so Jarvis remembers the conversation a little.
     private val history = ArrayList<JSONObject>()
 
@@ -91,20 +95,24 @@ Return ONLY this JSON object, nothing else:
         history.forEach { contents.put(it) }
         contents.put(GeminiClient.content("user", userText))
 
-        val genConfig = JSONObject()
-            .put("responseMimeType", "application/json")
-            .put("temperature", 0.4)
-        // Gemini 3 models support a "thinking level"; "low" keeps replies fast.
-        if (settings.thinkModel.startsWith("gemini-3")) {
-            genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        // Builds the request for a given model (Gemini 3 models get "low" thinking = faster).
+        fun body(model: String): JSONObject {
+            val genConfig = JSONObject()
+                .put("responseMimeType", "application/json")
+                .put("temperature", 0.4)
+            if (model.startsWith("gemini-3")) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+            }
+            return JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
+                .put("contents", contents)
+                .put("generationConfig", genConfig)
         }
 
-        val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
-            .put("contents", contents)
-            .put("generationConfig", genConfig)
-
-        val raw = GeminiClient.firstText(GeminiClient.generate(settings.apiKey, settings.thinkModel, body))
+        // Tries your model first; if Google says it's busy, uses a backup model.
+        val (reply, model) = GeminiClient.generateWithFallback(settings.apiKey, settings.thinkModels()) { body(it) }
+        lastModel = model
+        val raw = GeminiClient.firstText(reply)
         val result = parse(raw)
 
         // Remember this exchange (keep the last 6 user+model pairs).

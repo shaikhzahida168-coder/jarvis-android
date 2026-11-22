@@ -227,6 +227,9 @@ object Assistant {
                 ticker.cancel()
             }
         }
+        if (source == "gemini" && brain.lastModel.isNotEmpty() && brain.lastModel != settings.thinkModel) {
+            source = "backup ${brain.lastModel}"
+        }
         val r = result!!
         val thinkMs = System.currentTimeMillis() - started
         val understood = "${r.intent}" + (if (r.params.length() > 0) " ${r.params}" else "") + " · ${r.lang} · $source ${secs(thinkMs)}"

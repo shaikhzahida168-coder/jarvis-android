@@ -159,15 +159,18 @@ Rules:
             .put("done_so_far", history)
             .put("screen", screen.toJson())
             .toString()
-        val genConfig = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2)
-        if (settings.thinkModel.startsWith("gemini-3")) {
-            genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+        fun body(model: String): JSONObject {
+            val genConfig = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2)
+            if (model.startsWith("gemini-3")) {
+                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
+            }
+            return JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt(lang)))))
+                .put("contents", JSONArray().put(GeminiClient.content("user", user)))
+                .put("generationConfig", genConfig)
         }
-        val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt(lang)))))
-            .put("contents", JSONArray().put(GeminiClient.content("user", user)))
-            .put("generationConfig", genConfig)
-        val raw = GeminiClient.firstText(GeminiClient.generate(settings.apiKey, settings.thinkModel, body))
+        val (reply, _) = GeminiClient.generateWithFallback(settings.apiKey, settings.thinkModels()) { body(it) }
+        val raw = GeminiClient.firstText(reply)
         return AgentAction.parse(raw)
     }
 }

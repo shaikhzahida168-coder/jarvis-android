@@ -2,6 +2,7 @@ package com.jarvis.assistant.voice
 
 import android.content.Context
 import android.util.Log
+import com.jarvis.assistant.brain.GeminiException
 import com.jarvis.assistant.data.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -112,9 +113,7 @@ class Speaker(context: Context, private val settings: AppSettings) {
         var full: TtsAudio? = null
         var complete = true
         player.playStreaming { feed ->
-            full = GeminiTts.stream(
-                settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, text,
-            ) { pcm, rate ->
+            full = streamWithFallback(text) { pcm, rate ->
                 if (lastFirstSoundMs == 0L) lastFirstSoundMs = System.currentTimeMillis() - started
                 val keepGoing = feed(pcm, rate)
                 if (!keepGoing) complete = false
@@ -138,9 +137,7 @@ class Speaker(context: Context, private val settings: AppSettings) {
                 runCatching {
                     val file = cacheFile(p)
                     if (readCache(file) == null) {
-                        val audio = GeminiTts.stream(
-                            settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, p,
-                        ) { _, _ -> true }
+                        val audio = streamWithFallback(p) { _, _ -> true }
                         writeCache(file, audio)
                     }
                 }.onFailure { lastError = it.message }.isSuccess
@@ -153,6 +150,28 @@ class Speaker(context: Context, private val settings: AppSettings) {
     fun stop() {
         player.stop()
         phoneTts.stop()
+    }
+
+    /**
+     * Streams speech from your voice model; if Google says it's busy (503) before
+     * any sound arrived, tries the backup voice model. Blocking.
+     */
+    private fun streamWithFallback(text: String, onAudio: (ByteArray, Int) -> Boolean): TtsAudio {
+        var last: GeminiException? = null
+        for (model in settings.ttsModels()) {
+            var gotAudio = false
+            try {
+                return GeminiTts.stream(settings.apiKey, model, settings.voiceName, settings.stylePrompt, text) { pcm, rate ->
+                    gotAudio = true
+                    onAudio(pcm, rate)
+                }
+            } catch (e: GeminiException) {
+                last = e
+                if (gotAudio || !e.tryAnotherModel) throw e
+                Log.w(TAG, "$model busy (${e.message}), trying next voice model")
+            }
+        }
+        throw last ?: GeminiException("No voice model available.")
     }
 
     // ---------- cache helpers ----------

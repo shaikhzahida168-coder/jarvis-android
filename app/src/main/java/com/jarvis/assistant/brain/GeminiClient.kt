@@ -6,7 +6,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Thrown when Gemini can't be reached or returns an error. */
-class GeminiException(message: String) : Exception(message)
+class GeminiException(
+    message: String,
+    /** HTTP status (503 = busy...), 0 = network problem, -1 = no API key, -2 = bad answer. */
+    val code: Int = -2,
+    /** True when the server took too long to answer (often means it's overloaded). */
+    val timedOut: Boolean = false,
+) : Exception(message) {
+    /** Busy/overloaded/rate-limited/timed out: worth trying a backup model. */
+    val tryAnotherModel: Boolean get() = code in setOf(429, 500, 502, 503, 504) || timedOut
+}
 
 /**
  * A tiny client for the Gemini REST API.
@@ -21,7 +30,7 @@ object GeminiClient {
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 
     /** A network failure (timeout, no internet...), as opposed to an error reply from Gemini. */
-    private class NetworkFailure(message: String) : Exception(message)
+    private class NetworkFailure(message: String, val timedOut: Boolean = false) : Exception(message)
 
     /**
      * Calls models/{model}:generateContent with [body] and returns the JSON reply.
@@ -33,7 +42,7 @@ object GeminiClient {
             val text = try {
                 conn.inputStream.bufferedReader().use { it.readText() }
             } catch (e: Exception) {
-                throw NetworkFailure(describe(e, "reading the answer"))
+                throw NetworkFailure(describe(e, "reading the answer"), e is java.net.SocketTimeoutException)
             } finally {
                 conn.disconnect()
             }
@@ -69,7 +78,7 @@ object GeminiClient {
                     }
                 }
             } catch (e: Exception) {
-                throw NetworkFailure(describe(e, "receiving audio"))
+                throw NetworkFailure(describe(e, "receiving audio"), e is java.net.SocketTimeoutException)
             } finally {
                 conn.disconnect()
             }
@@ -81,11 +90,13 @@ object GeminiClient {
         return try {
             block(false)
         } catch (first: NetworkFailure) {
-            if (!canRetry()) throw GeminiException(first.message ?: "Network problem")
+            // A timeout usually means the model is overloaded: don't wait again on the
+            // same model, let the caller switch to a backup model instead.
+            if (!canRetry() || first.timedOut) throw GeminiException(first.message ?: "Network problem", 0, first.timedOut)
             try {
                 block(true)
             } catch (second: NetworkFailure) {
-                throw GeminiException("${second.message} (tried twice)")
+                throw GeminiException("${second.message} (tried twice)", 0, second.timedOut)
             }
         }
     }
@@ -101,7 +112,7 @@ object GeminiClient {
         apiKey: String, model: String, method: String, body: JSONObject, readTimeoutMs: Int, fresh: Boolean,
     ): HttpURLConnection {
         if (apiKey.isBlank()) {
-            throw GeminiException("No Gemini API key. Open Settings and paste your key.")
+            throw GeminiException("No Gemini API key. Open Settings and paste your key.", -1)
         }
         val conn = URL(BASE_URL + model.trim() + method).openConnection() as HttpURLConnection
         var stage = "connecting to Gemini"
@@ -120,7 +131,7 @@ object GeminiClient {
             conn.responseCode
         } catch (e: Exception) {
             conn.disconnect() // throw away this (possibly broken) connection
-            throw NetworkFailure(describe(e, stage))
+            throw NetworkFailure(describe(e, stage), e is java.net.SocketTimeoutException && stage.startsWith("waiting"))
         }
         if (code !in 200..299) {
             val text = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull() ?: ""
@@ -128,7 +139,7 @@ object GeminiClient {
             // Gemini errors look like {"error":{"message":"..."}}
             val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
                 .getOrDefault(text.take(200))
-            throw GeminiException("Gemini error $code: $msg")
+            throw GeminiException("Gemini error $code: $msg", code)
         }
         return conn
     }
@@ -142,14 +153,40 @@ object GeminiClient {
     }
 
     /**
-     * Quick check used by the "Test connection" button: sends a tiny question
-     * and returns how many milliseconds Gemini took. Throws GeminiException on failure.
+     * Tries each model in [models] in order. If one is busy/overloaded (503, 429,
+     * timeout...), it moves on to the next. [body] builds the request for a model.
+     * Returns the reply and the model that answered.
      */
-    fun ping(apiKey: String, model: String): Long {
+    fun generateWithFallback(
+        apiKey: String,
+        models: List<String>,
+        readTimeoutMs: Int = 25_000,
+        body: (model: String) -> JSONObject,
+    ): Pair<JSONObject, String> {
+        var last: GeminiException? = null
+        for (m in models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+            try {
+                return generate(apiKey, m, body(m), readTimeoutMs) to m
+            } catch (e: GeminiException) {
+                last = e
+                if (!e.tryAnotherModel) throw e
+                android.util.Log.w("JarvisGemini", "$m busy (${e.message}), trying next model")
+            }
+        }
+        throw last ?: GeminiException("No Gemini model available.")
+    }
+
+    /**
+     * Quick check used by the "Test connection" button: sends a tiny question.
+     * Returns (milliseconds, model that answered). Throws GeminiException on failure.
+     */
+    fun ping(apiKey: String, models: List<String>): Pair<Long, String> {
         val start = System.currentTimeMillis()
-        val body = JSONObject().put("contents", JSONArray().put(content("user", "Reply with just: OK")))
-        firstText(generate(apiKey, model, body))
-        return System.currentTimeMillis() - start
+        val (reply, model) = generateWithFallback(apiKey, models) {
+            JSONObject().put("contents", JSONArray().put(content("user", "Reply with just: OK")))
+        }
+        firstText(reply)
+        return (System.currentTimeMillis() - start) to model
     }
 
     /** Builds a {"role":..., "parts":[{"text":...}]} message. */

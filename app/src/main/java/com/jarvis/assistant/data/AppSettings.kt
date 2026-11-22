@@ -20,6 +20,13 @@ class AppSettings(context: Context) {
             "Speak as a calm, confident, polite AI butler with a slight Indian accent. " +
                 "Slightly deep, clear, not too fast. Pronounce Hinglish naturally."
 
+        /**
+         * Backups used automatically when the chosen model is busy ("503 high demand").
+         * Lite models are the least likely to be overloaded.
+         */
+        val BACKUP_THINK_MODELS = listOf("gemini-3.6-flash", "gemini-flash-lite-latest")
+        val BACKUP_TTS_MODELS = listOf("gemini-3.8-flash-lite-tts")
+
         /** Male Gemini voices offered in the dropdown. */
         val MALE_VOICES = listOf("Charon", "Fenrir", "Orus", "Puck", "Iapetus", "Enceladus")
 
@@ -45,6 +52,12 @@ class AppSettings(context: Context) {
     var thinkModel: String
         get() = str("think_model", DEFAULT_THINK_MODEL).ifBlank { DEFAULT_THINK_MODEL }
         set(v) = put("think_model", v.trim())
+
+    /** Your thinking model first, then the backups. */
+    fun thinkModels(): List<String> = (listOf(thinkModel) + BACKUP_THINK_MODELS).distinct()
+
+    /** Your voice model first, then the backups. */
+    fun ttsModels(): List<String> = (listOf(ttsModel) + BACKUP_TTS_MODELS).distinct()
 
     var ttsModel: String
         get() = str("tts_model", DEFAULT_TTS_MODEL).ifBlank { DEFAULT_TTS_MODEL }
