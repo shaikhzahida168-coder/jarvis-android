@@ -23,7 +23,14 @@ data class BrainResult(
 )
 
 /** What the AI decided: one or more actions plus what to say. */
-data class BrainPlan(val steps: List<BrainResult>, val reply: String, val lang: String, val model: String)
+data class BrainPlan(
+    val steps: List<BrainResult>,
+    val reply: String,
+    val lang: String,
+    val model: String,
+    /** The AI's corrected reading of what you said (speech mistakes fixed). */
+    val understood: String = "",
+)
 
 /**
  * The AI part of Jarvis (Groq). Used only for things the instant command
@@ -44,10 +51,16 @@ calm, witty, loyal, very quick. Call the user "sir". Now: $now.
 WHAT YOU REMEMBER ABOUT THE USER:
 ${Memory.forPrompt()}
 
+SPEECH ERRORS: The text comes from speech recognition and may contain misheard words
+("what's up" = WhatsApp, "touch" = torch, wrong spellings of names). Work out what the user
+most likely MEANT and act on that. Put your corrected version of their sentence in "understood".
+
 LANGUAGE: The user speaks English or Hinglish (Roman or Devanagari). Reply in the SAME style:
 plain English -> English; Hinglish/Hindi -> natural Hinglish in ROMAN script only (never Devanagari).
 
 REPLY: 1-2 short spoken sentences. No emojis, lists or markdown. Be direct and useful.
+LIVE INFO: You have NO internet. Never invent weather, temperatures, scores, news, prices or
+today's events. For those, use web_search and say you're opening the latest results.
 
 ACTIONS (zero, one or several, in order):
 open_app {app} | call {contact} | send_whatsapp {contact, message} | send_sms {contact, message}
@@ -64,7 +77,7 @@ MEMORY: If the user tells you a lasting personal fact or preference (names, birt
 add it to "remember" as a short third-person sentence, e.g. "User's mother is called Sunita".
 
 Return ONLY JSON:
-{"lang":"hinglish|english","reply":"...","actions":[{"intent":"...","params":{}}],"remember":[],"ask":false}
+{"understood":"...","lang":"hinglish|english","reply":"...","actions":[{"intent":"...","params":{}}],"remember":[],"ask":false}
 "ask": true when your reply is a question and you need the user's answer.
 """.trimIndent()
     }
@@ -112,7 +125,7 @@ Return ONLY JSON:
         if (steps.isEmpty()) steps.add(BrainResult(if (ask) "unclear" else "chat", JSONObject(), "", lang))
         // A single action speaks the AI's reply; several actions speak their own short results + the reply.
         if (steps.size == 1) steps[0] = steps[0].copy(reply = reply)
-        return BrainPlan(steps, reply, lang, model)
+        return BrainPlan(steps, reply, lang, model, o.optString("understood").trim())
     }
     }
 

@@ -27,6 +27,10 @@ class SpeechListener(private val context: Context) {
     /** Called with the microphone loudness (0..1) so the UI can animate. */
     var onLevel: (Float) -> Unit = {}
 
+    /** All of the recogniser's guesses for the last result (best first), for the corrector. */
+    var lastAlternatives: List<String> = emptyList()
+        private set
+
     /** Called with partial words while you are still speaking. */
     var onPartial: (String) -> Unit = {}
 
@@ -70,6 +74,7 @@ class SpeechListener(private val context: Context) {
             return@suspendCancellableCoroutine
         }
 
+        lastAlternatives = emptyList()
         var finished = false
         var lastPartial: String? = null
         var earlyRunnable = Runnable {}
@@ -86,6 +91,7 @@ class SpeechListener(private val context: Context) {
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                lastAlternatives = list.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
                 finish(list?.firstOrNull()?.trim()?.ifBlank { null })
             }
 
@@ -99,6 +105,7 @@ class SpeechListener(private val context: Context) {
                     mainHandler.removeCallbacks(earlyRunnable)
                     earlyRunnable = Runnable {
                         if (!finished && lastPartial == text) {
+                            lastAlternatives = listOf(text)
                             recognizer.cancel()
                             finish(text)
                         }
@@ -137,7 +144,7 @@ class SpeechListener(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5) // several guesses for the corrector
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             // Ask the recognizer to finish sooner after you stop talking

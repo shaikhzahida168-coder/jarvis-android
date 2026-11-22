@@ -11,6 +11,7 @@ import com.jarvis.assistant.brain.BrainResult
 import com.jarvis.assistant.brain.JarvisBrain
 import com.jarvis.assistant.brain.Lang
 import com.jarvis.assistant.brain.LocalCommands
+import com.jarvis.assistant.brain.TextFixer
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.data.ChatLog
 import com.jarvis.assistant.data.Memory
@@ -63,6 +64,10 @@ object Assistant {
     private val _status = MutableStateFlow(Status(Phase.IDLE, "Tap the mic and speak"))
     val status: StateFlow<Status> = _status
 
+    /** Words for the floating orb's caption (what you said, then Jarvis's reply). */
+    private val _caption = MutableStateFlow("")
+    val caption: StateFlow<String> = _caption
+
     /** Mic loudness 0..1 for the pulsing animation. */
     private val _micLevel = MutableStateFlow(0f)
     val micLevel: StateFlow<Float> = _micLevel
@@ -82,7 +87,10 @@ object Assistant {
         executor = ActionExecutor(app)
         listener = SpeechListener(app).apply {
             onLevel = { _micLevel.value = it }
-            onPartial = { _status.value = Status(Phase.LISTENING, "“$it”") }
+            onPartial = {
+                _status.value = Status(Phase.LISTENING, "“$it”")
+                _caption.value = it
+            }
         }
         agent = ScreenAgent(
             settings, executor.apps,
@@ -147,6 +155,7 @@ object Assistant {
         if (!WakeWordService.isRunning && MainActivity.isVisible) SessionService.start(appContext)
         try {
             speaker.stop()
+            _caption.value = ""
             if (greet) {
                 setStatus(Phase.SPEAKING, "Ji sir?")
                 speaker.speak(Speaker.GREETING)
@@ -159,7 +168,13 @@ object Assistant {
             // Up to 2 follow-up questions in one turn ("Kisko call karun?" -> "Mummy ko")
             var followUps = 0
             while (true) {
-                ChatLog.add(Who.USER, text!!)
+                // CORRECTOR: fix mishearings / pick the recogniser guess that makes sense
+                val heard = text!!
+                val alternatives = if (typed != null && followUps == 0) listOf(heard)
+                    else listener.lastAlternatives.ifEmpty { listOf(heard) }
+                text = TextFixer.pickBest(alternatives)
+                ChatLog.add(Who.USER, text, if (!text.equals(heard, ignoreCase = true)) "heard: $heard" else null)
+                _caption.value = text
                 if (Safety.isStopCommand(text)) {
                     speakNow(Lang.pick(Lang.detect(text), "Ji sir.", "Okay."))
                     break
@@ -223,6 +238,10 @@ object Assistant {
             return false
         }
         val ms = System.currentTimeMillis() - started
+        // Show the AI's corrected reading under your message (e.g. heard "what's up" -> "WhatsApp")
+        if (plan.understood.isNotBlank() && !plan.understood.equals(text, ignoreCase = true)) {
+            ChatLog.updateLastDetail("understood: ${plan.understood}")
+        }
         val backup = if (plan.model.isNotEmpty() && plan.model != settings.brainModel) " (backup ${plan.model})" else ""
         return runSteps(plan.steps, combinedReply = plan.reply.takeIf { plan.steps.size > 1 }, label = "AI ${secs(ms)}$backup")
     }
@@ -270,6 +289,7 @@ object Assistant {
 
     private suspend fun speakNow(text: String) {
         if (text.isBlank()) return
+        _caption.value = text
         val prev = _status.value.phase
         setStatus(Phase.SPEAKING, "Speaking…")
         speaker.speak(text)
@@ -313,7 +333,7 @@ object Assistant {
     private suspend fun listenOnce(
         lang: String,
         statusAlreadySet: Boolean = false,
-        earlyAccept: ((String) -> Boolean)? = LocalCommands::isCompleteQuickCommand,
+        earlyAccept: ((String) -> Boolean)? = { LocalCommands.isCompleteQuickCommand(TextFixer.fix(it)) },
     ): String? {
         if (!statusAlreadySet) setStatus(Phase.LISTENING, "Listening… ($lang)")
         return listener.listen(lang, earlyAccept)

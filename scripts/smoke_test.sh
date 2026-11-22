@@ -52,6 +52,11 @@ adb shell am broadcast -n $PKG/.debug.TestReceiver --es dump screen >/dev/null; 
 adb shell am broadcast -n $PKG/.debug.TestReceiver --es bubble on >/dev/null; sleep 3
 adb shell input keyevent KEYCODE_HOME; shot 10-bubble-on-home 3
 
+# 5b. Siri-style orb over another app (Jarvis busy while you're on the home screen)
+adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am broadcast -n $PKG/.debug.TestReceiver --es command "'battery kitni hai'" >/dev/null
+shot 10b-orb-over-home 1
+
 # 6. "Hey Jarvis": download the model and load the offline engine
 adb shell am start -n $PKG/.MainActivity --es screen home; sleep 2
 adb shell am broadcast -n $PKG/.debug.TestReceiver --es wake on >/dev/null

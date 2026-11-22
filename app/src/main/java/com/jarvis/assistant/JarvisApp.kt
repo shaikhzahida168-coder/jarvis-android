@@ -11,5 +11,7 @@ class JarvisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Assistant.init(this)
+        // Siri-style floating orb when Jarvis works while you're in another app
+        com.jarvis.assistant.ui.OrbOverlay.init(this)
     }
 }
