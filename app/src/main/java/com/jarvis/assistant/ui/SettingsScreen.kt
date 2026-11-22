@@ -51,6 +51,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarvis.assistant.Assistant
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.service.BubbleService
+import com.jarvis.assistant.wake.VoskModel
+import com.jarvis.assistant.wake.WakeWordService
 import com.jarvis.assistant.brain.GeminiClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -256,6 +258,33 @@ fun SettingsScreen(onBack: () -> Unit) {
             })
         }
         Hint("Tap bubble = talk. Tap while Jarvis is busy = stop. Drag to move.")
+
+        // ---------------- Wake word ----------------
+        Section("\"Hey Jarvis\" (hands-free)")
+        val modelStatus by VoskModel.progress.collectAsStateWithLifecycle()
+        var wake by remember { mutableStateOf(s.wakeEnabled) }
+        var saver by remember { mutableStateOf(s.wakeBatterySaver) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Listen for \"Hey Jarvis\"", Modifier.weight(1f), color = Color.White)
+            Switch(checked = wake, onCheckedChange = { on ->
+                wake = on
+                s.wakeEnabled = on
+                if (on) {
+                    scope.launch {
+                        // Downloads the offline model the first time (~40 MB), then starts.
+                        if (VoskModel.ensure(context)) WakeWordService.start(context)
+                    }
+                } else {
+                    WakeWordService.stop(context)
+                }
+            })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Battery saver: only while screen is on or charging", Modifier.weight(1f), color = Color.White)
+            Switch(checked = saver, onCheckedChange = { saver = it; s.wakeBatterySaver = it })
+        }
+        if (modelStatus.isNotEmpty()) Hint(modelStatus)
+        Hint("Works offline. Say \"Hey Jarvis\", wait for the beep, then speak. Starts again after reboot.")
 
         Spacer(Modifier.height(40.dp))
     }

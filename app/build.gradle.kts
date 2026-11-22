@@ -12,8 +12,14 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 10
+        versionName = "1.0.0"
+
+        // Only the processor types needed: real phones (arm64) + the test emulator (x86_64).
+        // Keeps the APK smaller (the offline speech library has a big file per type).
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
@@ -28,6 +34,9 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
     buildFeatures {
         compose = true
@@ -49,4 +58,11 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Phase 5: offline "Hey Jarvis" speech recognition
+    implementation("com.alphacephei:vosk-android:0.3.75")
+
+    // Unit tests (run on GitHub). org.json is built into Android but not into plain Java.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

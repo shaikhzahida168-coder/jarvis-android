@@ -27,14 +27,15 @@ object GeminiClient {
      * Calls models/{model}:generateContent with [body] and returns the JSON reply.
      * If the network fails, it automatically tries ONE more time on a fresh connection.
      */
-    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 20_000): JSONObject =
+    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 30_000): JSONObject =
         withRetry { fresh ->
             val conn = open(apiKey, model, ":generateContent", body, readTimeoutMs, fresh)
             val text = try {
                 conn.inputStream.bufferedReader().use { it.readText() }
             } catch (e: Exception) {
-                conn.disconnect()
                 throw NetworkFailure(describe(e, "reading the answer"))
+            } finally {
+                conn.disconnect()
             }
             JSONObject(text)
         }
@@ -49,7 +50,7 @@ object GeminiClient {
         apiKey: String,
         model: String,
         body: JSONObject,
-        readTimeoutMs: Int = 20_000,
+        readTimeoutMs: Int = 30_000,
         onChunk: (JSONObject) -> Boolean,
     ) {
         var received = false
@@ -68,8 +69,9 @@ object GeminiClient {
                     }
                 }
             } catch (e: Exception) {
-                conn.disconnect()
                 throw NetworkFailure(describe(e, "receiving audio"))
+            } finally {
+                conn.disconnect()
             }
         }
     }
@@ -89,9 +91,11 @@ object GeminiClient {
     }
 
     /**
-     * Opens the connection, sends [body] and checks the HTTP status.
-     * Normally we don't call disconnect(), so Android re-uses the connection for
-     * the next request (faster). [fresh] = true forces a brand-new connection.
+     * Opens a NEW connection, sends [body] and checks the HTTP status.
+     * We always use a fresh connection and close it afterwards: re-using old
+     * connections caused timeouts on Indian mobile networks, which silently
+     * drop idle connections. [fresh] is the retry attempt (also asks the server
+     * to close the connection afterwards).
      */
     private fun open(
         apiKey: String, model: String, method: String, body: JSONObject, readTimeoutMs: Int, fresh: Boolean,
@@ -103,7 +107,8 @@ object GeminiClient {
         var stage = "connecting to Gemini"
         val code = try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = 10_000
+            conn.connectTimeout = 12_000
+            conn.useCaches = false
             conn.readTimeout = readTimeoutMs
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")

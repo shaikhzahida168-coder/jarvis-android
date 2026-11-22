@@ -22,13 +22,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +61,7 @@ import com.jarvis.assistant.data.Who
 
 /** Main screen: chat log on top, status text + big mic button at the bottom. */
 @Composable
-fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit, onOpenSetup: () -> Unit) {
     val status by Assistant.status.collectAsStateWithLifecycle()
     val level by Assistant.micLevel.collectAsStateWithLifecycle()
 
@@ -74,6 +83,7 @@ fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            TextButton(onClick = onOpenSetup) { Text("Setup", color = JarvisCyan) }
             IconButton(onClick = { ChatLog.clear() }) {
                 Icon(Icons.Default.Delete, contentDescription = "Clear chat", tint = Color.Gray)
             }
@@ -106,6 +116,30 @@ fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit) {
             }
         }
 
+        // ----- Type a command instead of speaking (handy in noisy places) -----
+        var typed by remember { mutableStateOf("") }
+        fun sendTyped() {
+            val cmd = typed.trim()
+            if (cmd.isNotEmpty()) {
+                Assistant.runText(cmd)
+                typed = ""
+            }
+        }
+        OutlinedTextField(
+            value = typed,
+            onValueChange = { typed = it },
+            placeholder = { Text("Or type a command…") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { sendTyped() }),
+            trailingIcon = {
+                IconButton(onClick = { sendTyped() }) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = JarvisCyan)
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        )
+
         // ----- Status + mic -----
         Text(
             status.message,
@@ -127,6 +161,7 @@ private fun MicButton(phase: Phase, level: Float, onClick: () -> Unit) {
             Phase.LISTENING -> Color(0xFFFF5252)
             Phase.THINKING -> Color(0xFFFFC107)
             Phase.SPEAKING -> Color(0xFF69F0AE)
+            Phase.ACTING -> Color(0xFFB388FF)
         },
         label = "micColor",
     )
@@ -155,11 +190,16 @@ private fun MicButton(phase: Phase, level: Float, onClick: () -> Unit) {
 /** One chat message: yours on the right, Jarvis on the left, errors in red. */
 @Composable
 private fun ChatBubble(entry: ChatEntry) {
+    if (entry.who == Who.SYSTEM_INFO) {
+        // Small grey progress line (e.g. "step 2: tap #7")
+        Text(entry.text, color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
+        return
+    }
     val mine = entry.who == Who.USER
     val bg = when (entry.who) {
         Who.USER -> Color(0xFF16323F)
         Who.JARVIS -> Color(0xFF111A22)
-        Who.SYSTEM -> Color(0xFF3A1414)
+        Who.SYSTEM, Who.SYSTEM_INFO -> Color(0xFF3A1414)
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
@@ -170,7 +210,7 @@ private fun ChatBubble(entry: ChatEntry) {
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             Text(
-                when (entry.who) { Who.USER -> "You"; Who.JARVIS -> "Jarvis"; Who.SYSTEM -> "Problem" },
+                when (entry.who) { Who.USER -> "You"; Who.JARVIS -> "Jarvis"; else -> "Problem" },
                 color = if (mine) Color.LightGray else JarvisCyan,
                 fontSize = 11.sp,
             )

@@ -3,7 +3,12 @@ package com.jarvis.assistant.data
 import androidx.compose.runtime.mutableStateListOf
 
 /** Who wrote a chat line. */
-enum class Who { USER, JARVIS, SYSTEM }
+enum class Who {
+    USER,        // you
+    JARVIS,      // Jarvis's replies
+    SYSTEM,      // problems (shown in red)
+    SYSTEM_INFO, // small progress notes, e.g. screen agent steps
+}
 
 /**
  * One line in the chat log.

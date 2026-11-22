@@ -1,13 +1,23 @@
 package com.jarvis.assistant
 
 import android.content.Context
+import android.util.Log
+import com.jarvis.assistant.actions.ActionExecutor
+import com.jarvis.assistant.actions.Outcome
+import com.jarvis.assistant.actions.Safety
+import com.jarvis.assistant.agent.ScreenAgent
+import com.jarvis.assistant.brain.BrainResult
 import com.jarvis.assistant.brain.JarvisBrain
+import com.jarvis.assistant.brain.Lang
+import com.jarvis.assistant.brain.LocalCommands
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.data.ChatLog
 import com.jarvis.assistant.data.Who
+import com.jarvis.assistant.service.SessionService
 import com.jarvis.assistant.voice.ListenException
 import com.jarvis.assistant.voice.SpeechListener
 import com.jarvis.assistant.voice.Speaker
+import com.jarvis.assistant.wake.WakeWordService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,26 +27,31 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /** What Jarvis is doing right now (drives the mic button colour/text). */
-enum class Phase { IDLE, LISTENING, THINKING, SPEAKING }
+enum class Phase { IDLE, LISTENING, THINKING, SPEAKING, ACTING }
 
 data class Status(val phase: Phase, val message: String)
 
 /**
  * The heart of Jarvis. One conversation turn:
- *     listen  ->  ask Gemini  ->  speak the reply
- * It's a single shared object so the app screen, Quick Settings tile
- * and floating bubble all control the same Jarvis.
+ *     listen -> understand (fast local rules or Gemini) -> act -> speak
+ * It's a single shared object so the app screen, Quick Settings tile,
+ * floating bubble and "Hey Jarvis" all control the same Jarvis.
  */
 object Assistant {
+    private const val TAG = "Jarvis"
 
     lateinit var settings: AppSettings
         private set
     lateinit var speaker: Speaker
         private set
+    private lateinit var appContext: Context
     private lateinit var listener: SpeechListener
     private lateinit var brain: JarvisBrain
+    private lateinit var executor: ActionExecutor
+    private lateinit var agent: ScreenAgent
 
     // Everything runs on the main thread; slow work hops to Dispatchers.IO.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -49,15 +64,28 @@ object Assistant {
     private val _micLevel = MutableStateFlow(0f)
     val micLevel: StateFlow<Float> = _micLevel
 
+    private var initialized = false
+
     fun init(context: Context) {
+        if (initialized) return
+        initialized = true
         val app = context.applicationContext
+        appContext = app
         settings = AppSettings(app)
         speaker = Speaker(app, settings)
         brain = JarvisBrain(settings)
+        executor = ActionExecutor(app)
         listener = SpeechListener(app).apply {
             onLevel = { _micLevel.value = it }
             onPartial = { _status.value = Status(Phase.LISTENING, "“$it”") }
         }
+        agent = ScreenAgent(
+            settings, executor.apps,
+            speak = { text -> speakNow(text) },
+            ask = { question -> askUser(question) },
+            confirm = { question -> confirm(question) },
+            log = { line -> ChatLog.add(Who.SYSTEM_INFO, line) },
+        )
     }
 
     val isBusy: Boolean get() = job?.isActive == true
@@ -69,14 +97,21 @@ object Assistant {
 
     fun start() {
         if (isBusy) return
-        job = scope.launch { runTurn() }
+        job = scope.launch { runTurn(typed = null) }
     }
 
-    /** Stops listening/thinking/speaking immediately. */
+    /** Runs a command as if you had said it (used for testing and typed commands). */
+    fun runText(text: String) {
+        if (isBusy) stop()
+        job = scope.launch { runTurn(typed = text) }
+    }
+
+    /** Stops listening/thinking/speaking/acting immediately. */
     fun stop() {
         job?.cancel()
         speaker.stop()
         _micLevel.value = 0f
+        SessionService.stop(appContext)
         setStatus(Phase.IDLE, "Stopped. Tap the mic to speak.")
     }
 
@@ -85,53 +120,40 @@ object Assistant {
         if (isBusy) stop()
         job = scope.launch {
             try {
-                setStatus(Phase.SPEAKING, "Speaking…")
-                speaker.speak(text)
+                speakNow(text)
             } finally {
                 setStatus(Phase.IDLE, "Tap the mic and speak")
             }
         }
     }
 
-    private suspend fun runTurn() {
+    // ------------------------------------------------------------------ one turn
+
+    private suspend fun runTurn(typed: String?) {
+        // Keep mic access while we work inside other apps (not needed if
+        // the "Hey Jarvis" service is already running in the foreground).
+        // Android only allows starting it while Jarvis's screen is visible.
+        if (!WakeWordService.isRunning && MainActivity.isVisible) SessionService.start(appContext)
         try {
             speaker.stop()
-
-            // 1. LISTEN
-            val heard = listenWithRetry()
-            if (heard == null) {
+            var text = typed ?: listenWithRetry()
+            if (text == null) {
                 setStatus(Phase.IDLE, "Kuch suna nahi. Tap the mic and try again.")
                 return
             }
-            ChatLog.add(Who.USER, heard)
-
-            // 2. THINK
-            setStatus(Phase.THINKING, "Thinking…")
-            val thinkStart = System.currentTimeMillis()
-            val result = try {
-                withContext(Dispatchers.IO) { brain.think(heard) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ChatLog.add(Who.SYSTEM, e.message ?: "Gemini error")
-                setStatus(Phase.SPEAKING, "Gemini se connect nahi ho paya")
-                // Use the phone voice: if Gemini is down, Gemini TTS will be too.
-                speaker.speakWithPhone("Sorry sir, Gemini se connect nahi ho paya.")
-                setStatus(Phase.IDLE, e.message ?: "Error")
-                return
+            // Up to 2 follow-up questions in one turn ("Kisko call karun?" -> "Mummy ko")
+            var followUps = 0
+            while (true) {
+                ChatLog.add(Who.USER, text!!)
+                if (Safety.isStopCommand(text)) {
+                    speakNow(Lang.pick(Lang.detect(text), "Ji sir.", "Okay."))
+                    break
+                }
+                val wantsMore = handleCommand(text)
+                if (!wantsMore || followUps >= 2) break
+                followUps++
+                text = listenOnce(settings.speechLang) ?: break
             }
-            val understood = "understood: ${result.intent}" +
-                (if (result.params.length() > 0) " ${result.params}" else "") +
-                " · ${result.lang}"
-            val thinkMs = System.currentTimeMillis() - thinkStart
-            ChatLog.add(Who.JARVIS, result.reply, understood)
-
-            // 3. SPEAK
-            setStatus(Phase.SPEAKING, "Speaking…")
-            speaker.speak(result.reply)
-
-            // Show how long each step took, e.g. "think 1.8s · voice 0.9s"
-            ChatLog.updateLastDetail("$understood\nthink ${secs(thinkMs)} · voice ${secs(speaker.lastFirstSoundMs)}")
             setStatus(Phase.IDLE, "Tap the mic and speak")
         } catch (e: CancellationException) {
             throw e
@@ -139,9 +161,106 @@ object Assistant {
             ChatLog.add(Who.SYSTEM, e.message ?: "Listening error")
             setStatus(Phase.IDLE, e.message ?: "Listening error")
         } catch (e: Exception) {
+            Log.e(TAG, "Turn failed", e)
             ChatLog.add(Who.SYSTEM, "Error: ${e.message}")
             setStatus(Phase.IDLE, "Error: ${e.message}")
+        } finally {
+            SessionService.stop(appContext)
         }
+    }
+
+    /**
+     * Understands and carries out one command.
+     * Returns true if Jarvis asked a follow-up question and wants to listen again.
+     */
+    private suspend fun handleCommand(text: String): Boolean {
+        setStatus(Phase.THINKING, "Thinking…")
+        val started = System.currentTimeMillis()
+
+        // 1. Fast path: simple, clear commands run instantly without Gemini.
+        var result: BrainResult? = LocalCommands.parseFast(text)?.takeIf { fast ->
+            // Only take "open X" locally if such an app really exists; else let Gemini decide.
+            fast.intent != "open_app" || executor.apps.find(fast.params.optString("app")) != null
+        }
+        var source = "fast"
+
+        // 2. Gemini for everything else.
+        if (result == null) {
+            source = "gemini"
+            result = try {
+                withContext(Dispatchers.IO) { brain.think(text) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ChatLog.add(Who.SYSTEM, e.message ?: "Gemini error")
+                // 3. Gemini unreachable: try the offline rules.
+                source = "offline"
+                LocalCommands.parseOffline(text) ?: run {
+                    val lang = Lang.detect(text)
+                    speakWithPhoneVoice(Lang.pick(lang, "Sorry sir, Gemini se connect nahi ho paya. Internet check kijiye.",
+                        "Sorry sir, I couldn't reach Gemini. Please check the internet."))
+                    setStatus(Phase.IDLE, e.message ?: "Error")
+                    return false
+                }
+            }
+        }
+        val r = result!!
+        val thinkMs = System.currentTimeMillis() - started
+        val understood = "${r.intent}" + (if (r.params.length() > 0) " ${r.params}" else "") + " · ${r.lang} · $source ${secs(thinkMs)}"
+        Log.i(TAG, "understood: $understood")
+
+        // Do it
+        setStatus(Phase.ACTING, "Working…")
+        val outcome: Outcome = executor.execute(r) { question -> confirm(question) }
+        ChatLog.add(Who.JARVIS, outcome.say.ifBlank { "…" }, understood)
+
+        if (outcome.say.isNotBlank()) speakNow(outcome.say)
+        outcome.after?.invoke()
+
+        // Phase 4: hand over to the screen agent
+        outcome.screenGoal?.let { goal ->
+            setStatus(Phase.ACTING, "Working on screen…")
+            val summary = agent.run(goal, r.lang)
+            ChatLog.add(Who.JARVIS, summary, "screen agent")
+            speakNow(summary)
+        }
+        return outcome.followUp
+    }
+
+    // ------------------------------------------------------------------ voice helpers
+
+    private suspend fun speakNow(text: String) {
+        if (text.isBlank()) return
+        val prev = _status.value.phase
+        setStatus(Phase.SPEAKING, "Speaking…")
+        speaker.speak(text)
+        if (prev == Phase.ACTING) setStatus(Phase.ACTING, "Working…")
+    }
+
+    private suspend fun speakWithPhoneVoice(text: String) {
+        setStatus(Phase.SPEAKING, "Speaking…")
+        speaker.speakWithPhone(text)
+    }
+
+    /** Asks a question by voice and returns the spoken answer (or null). */
+    private suspend fun askUser(question: String): String? {
+        ChatLog.add(Who.JARVIS, question)
+        speakNow(question)
+        val answer = listenOnce(settings.speechLang) ?: listenOnce(settings.speechLang)
+        answer?.let { ChatLog.add(Who.USER, it) }
+        setStatus(Phase.ACTING, "Working…")
+        return answer
+    }
+
+    /** SAFETY: asks a yes/no question by voice. Only a clear "yes" returns true. */
+    private suspend fun confirm(question: String): Boolean {
+        val answer = askUser(question)
+        var yes = Safety.parseYesNo(answer)
+        if (yes == null && answer != null) {
+            val again = askUser(Lang.pick(Lang.detect(question), "Haan ya na?", "Yes or no?"))
+            yes = Safety.parseYesNo(again)
+        }
+        return yes == true
     }
 
     /**
@@ -150,15 +269,18 @@ object Assistant {
      */
     private suspend fun listenWithRetry(): String? {
         val first = settings.speechLang
-        setStatus(Phase.LISTENING, "Listening… ($first)")
-        listener.listen(first)?.let { return it }
-
+        listenOnce(first)?.let { return it }
         val other = if (first == AppSettings.LANG_HI_IN) AppSettings.LANG_EN_IN else AppSettings.LANG_HI_IN
         setStatus(Phase.LISTENING, "Phir se boliye… ($other)")
-        return listener.listen(other)
+        return listenOnce(other, statusAlreadySet = true)
     }
 
-    private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
+    private suspend fun listenOnce(lang: String, statusAlreadySet: Boolean = false): String? {
+        if (!statusAlreadySet) setStatus(Phase.LISTENING, "Listening… ($lang)")
+        return listener.listen(lang)
+    }
+
+    private fun secs(ms: Long) = String.format(Locale.US, "%.1fs", ms / 1000.0)
 
     private fun setStatus(phase: Phase, message: String) {
         _status.value = Status(phase, message)

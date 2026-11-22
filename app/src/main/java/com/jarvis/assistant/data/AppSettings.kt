@@ -73,6 +73,16 @@ class AppSettings(context: Context) {
         get() = str("reply_voice", REPLY_VOICE_GEMINI)
         set(v) = put("reply_voice", v)
 
+    /** "Hey Jarvis" wake word (Phase 5). */
+    var wakeEnabled: Boolean
+        get() = prefs.getBoolean("wake", false)
+        set(v) = prefs.edit().putBoolean("wake", v).apply()
+
+    /** Battery saver: only listen for "Hey Jarvis" while the screen is on or charging. */
+    var wakeBatterySaver: Boolean
+        get() = prefs.getBoolean("wake_battery_saver", true)
+        set(v) = prefs.edit().putBoolean("wake_battery_saver", v).apply()
+
     var bubbleEnabled: Boolean
         get() = prefs.getBoolean("bubble", false)
         set(v) = prefs.edit().putBoolean("bubble", v).apply()

@@ -13,22 +13,35 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.service.BubbleService
 import com.jarvis.assistant.ui.HomeScreen
 import com.jarvis.assistant.ui.JarvisTheme
 import com.jarvis.assistant.ui.SettingsScreen
+import com.jarvis.assistant.ui.SetupScreen
+import com.jarvis.assistant.wake.VoskModel
+import com.jarvis.assistant.wake.WakeWordService
+import kotlinx.coroutines.launch
 
 /**
- * The app's only screen holder. Shows Home or Settings.
+ * The app's only Activity. Shows Home, Settings or Setup.
  * If opened by the tile/bubble with EXTRA_LISTEN, it starts listening at once.
  */
 class MainActivity : ComponentActivity() {
 
     companion object {
+        /** True while this screen is visible (needed to start microphone services). */
+        @Volatile
+        var isVisible = false
+            private set
+
         private const val EXTRA_LISTEN = "listen"
+        /** From the "Tap to turn on Hey Jarvis" notification after a reboot. */
+        const val EXTRA_START_WAKE = "start_wake"
+        /** Open a screen directly: "settings" or "setup". */
+        const val EXTRA_SCREEN = "screen"
 
         /** Intent that opens Jarvis and starts listening (used by tile + bubble). */
         fun listenIntent(context: Context): Intent =
@@ -36,6 +49,10 @@ class MainActivity : ComponentActivity() {
                 .putExtra(EXTRA_LISTEN, true)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
+
+    private enum class Screen { HOME, SETTINGS, SETUP }
+
+    private var screen by mutableStateOf(Screen.HOME)
 
     // If you pressed the mic before granting permission, start right after you allow it.
     private var listenAfterPermission = false
@@ -54,33 +71,66 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             JarvisTheme {
-                var showSettings by remember { mutableStateOf(false) }
-                if (showSettings) {
-                    BackHandler { showSettings = false }
-                    SettingsScreen(onBack = { showSettings = false })
-                } else {
-                    HomeScreen(
+                when (screen) {
+                    Screen.SETTINGS -> {
+                        BackHandler { screen = Screen.HOME }
+                        SettingsScreen(onBack = { screen = Screen.HOME })
+                    }
+                    Screen.SETUP -> {
+                        BackHandler { screen = Screen.HOME }
+                        SetupScreen(onBack = { screen = Screen.HOME })
+                    }
+                    Screen.HOME -> HomeScreen(
                         onMicClick = { onMicPressed() },
-                        onOpenSettings = { showSettings = true },
+                        onOpenSettings = { screen = Screen.SETTINGS },
+                        onOpenSetup = { screen = Screen.SETUP },
                     )
                 }
             }
         }
 
         // First launch: ask for microphone (+ notifications on Android 13+).
-        askPermissions(listenAfter = false)
+        if (savedInstanceState == null) askPermissions(listenAfter = false)
 
-        if (Assistant.settings.bubbleEnabled) BubbleService.start(this)
-        handleListenIntent(intent)
+        val s = Assistant.settings
+        if (s.bubbleEnabled) BubbleService.start(this)
+        // "Hey Jarvis": make sure the offline model is on the phone, then (re)start the service.
+        lifecycleScope.launch {
+            if (s.wakeEnabled && VoskModel.ensure(this@MainActivity)) WakeWordService.startIfEnabled(this@MainActivity)
+        }
+        // First launch on Wi-Fi: download the "Hey Jarvis" model in the background.
+        VoskModel.downloadOnWifiInBackground(applicationContext)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        isVisible = true
+    }
+
+    override fun onStop() {
+        isVisible = false
+        super.onStop()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleListenIntent(intent)
+        handleIntent(intent)
     }
 
-    private fun handleListenIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_LISTEN, false) == true) {
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.getStringExtra(EXTRA_SCREEN)) {
+            "settings" -> screen = Screen.SETTINGS
+            "setup" -> screen = Screen.SETUP
+        }
+        intent.removeExtra(EXTRA_SCREEN)
+
+        if (intent.getBooleanExtra(EXTRA_START_WAKE, false)) {
+            intent.removeExtra(EXTRA_START_WAKE)
+            WakeWordService.startIfEnabled(this)
+        }
+        if (intent.getBooleanExtra(EXTRA_LISTEN, false)) {
             intent.removeExtra(EXTRA_LISTEN) // don't re-trigger on screen rotation
             if (hasMic()) Assistant.start() else askPermissions(listenAfter = true)
         }

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Jarvis</string>
+    <string name="accessibility_description">Lets Jarvis read the screen and tap, type and scroll for you when you ask by voice. Jarvis never reads password fields and never operates banking or UPI apps. Press Volume Down while Jarvis is working to stop it.</string>
 </resources>
