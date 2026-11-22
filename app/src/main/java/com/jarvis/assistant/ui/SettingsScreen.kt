@@ -51,7 +51,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jarvis.assistant.Assistant
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.service.BubbleService
+import com.jarvis.assistant.brain.GeminiClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Settings. Every change is saved on the phone immediately; no Save button needed.
@@ -120,6 +123,20 @@ fun SettingsScreen(onBack: () -> Unit) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        var pingMsg by remember { mutableStateOf("") }
+        OutlinedButton(onClick = {
+            pingMsg = "Testing ${s.thinkModel}…"
+            scope.launch {
+                pingMsg = try {
+                    val ms = withContext(Dispatchers.IO) { GeminiClient.ping(s.apiKey, s.thinkModel) }
+                    "✓ Gemini answered in ${ms / 1000.0} s"
+                } catch (e: Exception) {
+                    "✗ ${e.message}"
+                }
+            }
+        }) { Text("Test connection") }
+        if (pingMsg.isNotEmpty()) Text(pingMsg, color = Color.LightGray, fontSize = 13.sp)
+
         OutlinedTextField(
             value = ttsModel,
             onValueChange = { ttsModel = it; s.ttsModel = it },

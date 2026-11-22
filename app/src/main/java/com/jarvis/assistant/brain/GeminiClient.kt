@@ -20,99 +20,131 @@ object GeminiClient {
 
     private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/"
 
+    /** A network failure (timeout, no internet...), as opposed to an error reply from Gemini. */
+    private class NetworkFailure(message: String) : Exception(message)
+
     /**
      * Calls models/{model}:generateContent with [body] and returns the JSON reply.
+     * If the network fails, it automatically tries ONE more time on a fresh connection.
      */
-    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 30_000): JSONObject {
-        val conn = open(apiKey, model, ":generateContent", body, readTimeoutMs)
-        val text = try {
-            conn.inputStream.bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            throw GeminiException("Network problem: ${e.message ?: e.javaClass.simpleName}")
+    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 20_000): JSONObject =
+        withRetry { fresh ->
+            val conn = open(apiKey, model, ":generateContent", body, readTimeoutMs, fresh)
+            val text = try {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw NetworkFailure(describe(e, "reading the answer"))
+            }
+            JSONObject(text)
         }
-        return JSONObject(text)
-    }
 
     /**
      * Calls models/{model}:streamGenerateContent. Gemini sends the answer in
      * pieces ("server-sent events"); [onChunk] gets each piece as soon as it
      * arrives. Return false from [onChunk] to stop early (e.g. you pressed stop).
+     * Retries once only if nothing has been received yet.
      */
     fun stream(
         apiKey: String,
         model: String,
         body: JSONObject,
-        readTimeoutMs: Int = 30_000,
+        readTimeoutMs: Int = 20_000,
         onChunk: (JSONObject) -> Boolean,
     ) {
-        val conn = open(apiKey, model, ":streamGenerateContent?alt=sse", body, readTimeoutMs)
-        try {
-            conn.inputStream.bufferedReader().use { reader ->
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    // Each event is a line like:  data: {...json...}
-                    if (!line.startsWith("data:")) continue
-                    val json = line.removePrefix("data:").trim()
-                    if (json.isEmpty()) continue
-                    if (!onChunk(JSONObject(json))) break
+        var received = false
+        withRetry(canRetry = { !received }) { fresh ->
+            val conn = open(apiKey, model, ":streamGenerateContent?alt=sse", body, readTimeoutMs, fresh)
+            try {
+                conn.inputStream.bufferedReader().use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        // Each event is a line like:  data: {...json...}
+                        if (!line.startsWith("data:")) continue
+                        val json = line.removePrefix("data:").trim()
+                        if (json.isEmpty()) continue
+                        received = true
+                        if (!onChunk(JSONObject(json))) break
+                    }
                 }
+            } catch (e: Exception) {
+                conn.disconnect()
+                throw NetworkFailure(describe(e, "receiving audio"))
             }
-        } catch (e: GeminiException) {
-            throw e
-        } catch (e: Exception) {
-            throw GeminiException("Network problem: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /** Runs [block]; on a network failure runs it once more with fresh = true. */
+    private fun <T> withRetry(canRetry: () -> Boolean = { true }, block: (fresh: Boolean) -> T): T {
+        return try {
+            block(false)
+        } catch (first: NetworkFailure) {
+            if (!canRetry()) throw GeminiException(first.message ?: "Network problem")
+            try {
+                block(true)
+            } catch (second: NetworkFailure) {
+                throw GeminiException("${second.message} (tried twice)")
+            }
         }
     }
 
     /**
      * Opens the connection, sends [body] and checks the HTTP status.
-     * We do NOT call disconnect(): Android then keeps the connection open
-     * and re-uses it for the next request, which saves ~0.5 s each time.
+     * Normally we don't call disconnect(), so Android re-uses the connection for
+     * the next request (faster). [fresh] = true forces a brand-new connection.
      */
-    private fun open(apiKey: String, model: String, method: String, body: JSONObject, readTimeoutMs: Int): HttpURLConnection {
+    private fun open(
+        apiKey: String, model: String, method: String, body: JSONObject, readTimeoutMs: Int, fresh: Boolean,
+    ): HttpURLConnection {
         if (apiKey.isBlank()) {
             throw GeminiException("No Gemini API key. Open Settings and paste your key.")
         }
-        try {
-            val conn = URL(BASE_URL + model.trim() + method).openConnection() as HttpURLConnection
+        val conn = URL(BASE_URL + model.trim() + method).openConnection() as HttpURLConnection
+        var stage = "connecting to Gemini"
+        val code = try {
             conn.requestMethod = "POST"
-            conn.connectTimeout = 15_000
+            conn.connectTimeout = 10_000
             conn.readTimeout = readTimeoutMs
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             // The key goes in a header, never in the URL.
             conn.setRequestProperty("x-goog-api-key", apiKey.trim())
+            if (fresh) conn.setRequestProperty("Connection", "close")
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                val text = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                // Gemini errors look like {"error":{"message":"..."}}
-                val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
-                    .getOrDefault(text.take(200))
-                throw GeminiException("Gemini error $code: $msg")
-            }
-            return conn
-        } catch (e: GeminiException) {
-            throw e
+            stage = "waiting for Gemini's answer"
+            conn.responseCode
         } catch (e: Exception) {
-            throw GeminiException("Network problem: ${e.message ?: e.javaClass.simpleName}")
+            conn.disconnect() // throw away this (possibly broken) connection
+            throw NetworkFailure(describe(e, stage))
         }
+        if (code !in 200..299) {
+            val text = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull() ?: ""
+            conn.disconnect()
+            // Gemini errors look like {"error":{"message":"..."}}
+            val msg = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
+                .getOrDefault(text.take(200))
+            throw GeminiException("Gemini error $code: $msg")
+        }
+        return conn
+    }
+
+    /** Human-friendly network error, e.g. "Timeout while waiting for Gemini's answer". */
+    private fun describe(e: Exception, stage: String): String = when (e) {
+        is java.net.SocketTimeoutException -> "Timeout while $stage"
+        is java.net.UnknownHostException -> "No internet (can't find Gemini server)"
+        is javax.net.ssl.SSLException -> "Secure connection failed while $stage"
+        else -> "Network problem while $stage: ${e.message ?: e.javaClass.simpleName}"
     }
 
     /**
-     * Opens a connection to Gemini's server early (while you're still talking),
-     * so the real request later doesn't wait for the secure handshake.
-     * Blocking: call on a background thread. Errors are ignored.
+     * Quick check used by the "Test connection" button: sends a tiny question
+     * and returns how many milliseconds Gemini took. Throws GeminiException on failure.
      */
-    fun warmUp() {
-        runCatching {
-            val conn = URL("https://generativelanguage.googleapis.com/").openConnection() as HttpURLConnection
-            conn.connectTimeout = 5_000
-            conn.readTimeout = 5_000
-            conn.responseCode
-            (if (conn.responseCode < 400) conn.inputStream else conn.errorStream)?.use { it.readBytes() }
-        }
+    fun ping(apiKey: String, model: String): Long {
+        val start = System.currentTimeMillis()
+        val body = JSONObject().put("contents", JSONArray().put(content("user", "Reply with just: OK")))
+        firstText(generate(apiKey, model, body))
+        return System.currentTimeMillis() - start
     }
 
     /** Builds a {"role":..., "parts":[{"text":...}]} message. */

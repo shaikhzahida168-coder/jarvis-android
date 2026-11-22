@@ -1,7 +1,6 @@
 package com.jarvis.assistant
 
 import android.content.Context
-import com.jarvis.assistant.brain.GeminiClient
 import com.jarvis.assistant.brain.JarvisBrain
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.data.ChatLog
@@ -97,8 +96,6 @@ object Assistant {
     private suspend fun runTurn() {
         try {
             speaker.stop()
-            // Open the connection to Gemini now, while you're still talking.
-            scope.launch(Dispatchers.IO) { GeminiClient.warmUp() }
 
             // 1. LISTEN
             val heard = listenWithRetry()
