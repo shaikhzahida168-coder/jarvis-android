@@ -13,7 +13,8 @@ class AppSettings(context: Context) {
 
     companion object {
         // Defaults. You can change all of these in the Settings screen.
-        const val DEFAULT_THINK_MODEL = "gemini-3.8-flash"
+        // Lite = fastest and least often "busy". The bigger Flash models are backups.
+        const val DEFAULT_THINK_MODEL = "gemini-flash-lite-latest"
         const val DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
         const val DEFAULT_VOICE = "Charon"
         const val DEFAULT_STYLE =
@@ -24,7 +25,7 @@ class AppSettings(context: Context) {
          * Backups used automatically when the chosen model is busy ("503 high demand").
          * Lite models are the least likely to be overloaded.
          */
-        val BACKUP_THINK_MODELS = listOf("gemini-3.6-flash", "gemini-flash-lite-latest")
+        val BACKUP_THINK_MODELS = listOf("gemini-3.8-flash", "gemini-3.6-flash")
         val BACKUP_TTS_MODELS = listOf("gemini-3.8-flash-lite-tts")
 
         /** Male Gemini voices offered in the dropdown. */
