@@ -260,6 +260,14 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
         Hint("Tap bubble = talk. Tap while Jarvis is busy = stop. Drag to move.")
 
+        // ---------------- Look ----------------
+        Section("Look")
+        var boot by remember { mutableStateOf(s.bootAnimation) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Start-up animation when Jarvis opens", Modifier.weight(1f), color = Color.White)
+            Switch(checked = boot, onCheckedChange = { boot = it; s.bootAnimation = it })
+        }
+
         // ---------------- Wake word ----------------
         Section("\"Hey Jarvis\" (hands-free)")
         val modelStatus by VoskModel.progress.collectAsStateWithLifecycle()

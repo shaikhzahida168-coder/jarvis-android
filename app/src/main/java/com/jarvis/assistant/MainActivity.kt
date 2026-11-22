@@ -11,12 +11,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.service.BubbleService
+import com.jarvis.assistant.ui.BootSequence
 import com.jarvis.assistant.ui.HomeScreen
 import com.jarvis.assistant.ui.JarvisTheme
 import com.jarvis.assistant.ui.SettingsScreen
@@ -69,8 +75,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Show the start-up animation once per launch (not again when the screen rotates).
+        val playBoot = savedInstanceState == null && Assistant.settings.bootAnimation &&
+            intent?.getBooleanExtra(EXTRA_LISTEN, false) != true
         setContent {
             JarvisTheme {
+                var booting by rememberSaveable { mutableStateOf(playBoot) }
+                Box {
                 when (screen) {
                     Screen.SETTINGS -> {
                         BackHandler { screen = Screen.HOME }
@@ -85,6 +96,11 @@ class MainActivity : ComponentActivity() {
                         onOpenSettings = { screen = Screen.SETTINGS },
                         onOpenSetup = { screen = Screen.SETUP },
                     )
+                }
+                // Start-up animation on top; fades away when done (tap to skip)
+                AnimatedVisibility(visible = booting, enter = fadeIn(), exit = fadeOut()) {
+                    BootSequence(onDone = { booting = false })
+                }
                 }
             }
         }

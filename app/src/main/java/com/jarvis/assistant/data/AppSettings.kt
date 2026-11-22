@@ -97,6 +97,11 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("wake_battery_saver", true)
         set(v) = prefs.edit().putBoolean("wake_battery_saver", v).apply()
 
+    /** Play the Jarvis start-up animation when the app opens. */
+    var bootAnimation: Boolean
+        get() = prefs.getBoolean("boot_anim", true)
+        set(v) = prefs.edit().putBoolean("boot_anim", v).apply()
+
     var bubbleEnabled: Boolean
         get() = prefs.getBoolean("bubble", false)
         set(v) = prefs.edit().putBoolean("bubble", v).apply()

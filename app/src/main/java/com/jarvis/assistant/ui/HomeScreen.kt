@@ -27,6 +27,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.OutlinedTextField
+import android.content.Context
+import android.os.BatteryManager
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.jarvis.assistant.data.AppSettings
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,11 +70,14 @@ import com.jarvis.assistant.data.Who
 fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit, onOpenSetup: () -> Unit) {
     val status by Assistant.status.collectAsStateWithLifecycle()
     val level by Assistant.micLevel.collectAsStateWithLifecycle()
+    val accent by animateColorAsState(phaseColor(status.phase), label = "accent")
 
+    // Live animated HUD behind everything
+    Box(Modifier.fillMaxSize().background(Color(0xFF020409))) {
+    HudBackground(accent)
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .safeDrawingPadding(), // keep away from status bar / nav bar
     ) {
         // ----- Top bar -----
@@ -91,6 +100,9 @@ fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit, onOpenSetup: 
                 Icon(Icons.Default.Settings, contentDescription = "Settings", tint = JarvisCyan)
             }
         }
+
+        // ----- HUD gauges -----
+        HudGauges(accent)
 
         // ----- Chat log -----
         val listState = rememberLazyListState()
@@ -147,43 +159,45 @@ fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit, onOpenSetup: 
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
         )
-        MicButton(phase = status.phase, level = level, onClick = onMicClick)
-        Spacer(Modifier.height(24.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ArcReactor(accent, level, size = 150.dp, onClick = onMicClick)
+        }
+        Spacer(Modifier.height(16.dp))
+    }
     }
 }
 
-/** The big round button. Pulses with your voice; colour shows what Jarvis is doing. */
+/** Colour for what Jarvis is doing: cyan idle, red listening, gold thinking, green speaking, purple working. */
+fun phaseColor(phase: Phase): Color = when (phase) {
+    Phase.IDLE -> JarvisCyan
+    Phase.LISTENING -> Color(0xFFFF5252)
+    Phase.THINKING -> Color(0xFFFFC107)
+    Phase.SPEAKING -> Color(0xFF69F0AE)
+    Phase.ACTING -> Color(0xFFB388FF)
+}
+
+/** Battery %, voice mode and Hey Jarvis status as little HUD rings. */
 @Composable
-private fun MicButton(phase: Phase, level: Float, onClick: () -> Unit) {
-    val color by animateColorAsState(
-        when (phase) {
-            Phase.IDLE -> JarvisCyan
-            Phase.LISTENING -> Color(0xFFFF5252)
-            Phase.THINKING -> Color(0xFFFFC107)
-            Phase.SPEAKING -> Color(0xFF69F0AE)
-            Phase.ACTING -> Color(0xFFB388FF)
-        },
-        label = "micColor",
-    )
-    val pulse by animateFloatAsState(1f + level * 0.25f, label = "micPulse")
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(120.dp)
-                .scale(pulse)
-                .clip(CircleShape)
-                .background(color.copy(alpha = 0.15f))
-                .border(3.dp, color, CircleShape)
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_mic),
-                contentDescription = if (phase == Phase.IDLE) "Start listening" else "Stop",
-                tint = color,
-                modifier = Modifier.size(56.dp),
-            )
+private fun HudGauges(accent: Color) {
+    val context = LocalContext.current
+    var battery by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        while (true) {
+            battery = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+            delay(30_000)
         }
+    }
+    val s = Assistant.settings
+    val geminiVoice = s.replyVoice == AppSettings.REPLY_VOICE_GEMINI
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        MiniGauge(battery / 100f, "$battery%", "POWER", accent)
+        MiniGauge(if (geminiVoice) 1f else 0.5f, if (geminiVoice) "AI" else "PH", "VOICE", accent)
+        MiniGauge(if (s.wakeEnabled) 1f else 0f, if (s.wakeEnabled) "ON" else "OFF", "HEY JARVIS", accent)
+        MiniGauge(if (s.apiKey.isNotBlank()) 1f else 0f, if (s.apiKey.isNotBlank()) "OK" else "—", "GEMINI", accent)
     }
 }
 
@@ -197,9 +211,9 @@ private fun ChatBubble(entry: ChatEntry) {
     }
     val mine = entry.who == Who.USER
     val bg = when (entry.who) {
-        Who.USER -> Color(0xFF16323F)
-        Who.JARVIS -> Color(0xFF111A22)
-        Who.SYSTEM, Who.SYSTEM_INFO -> Color(0xFF3A1414)
+        Who.USER -> Color(0xCC16323F)
+        Who.JARVIS -> Color(0xCC0B1A24)
+        Who.SYSTEM, Who.SYSTEM_INFO -> Color(0xCC3A1414)
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(

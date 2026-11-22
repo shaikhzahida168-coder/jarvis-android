@@ -21,7 +21,7 @@ adb shell settings put secure enabled_accessibility_services $PKG/$PKG.accessibi
 adb shell settings put secure accessibility_enabled 1
 
 # 1. Home screen
-adb shell am start -n $PKG/.MainActivity; shot 01-home 5
+adb shell am start -n $PKG/.MainActivity; shot 00-boot 1.5; shot 01-home 4
 # 2. Settings + Setup screens
 adb shell am start -n $PKG/.MainActivity --es screen settings; shot 02-settings
 scroll; shot 03-settings-scrolled 2
