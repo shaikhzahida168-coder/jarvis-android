@@ -102,6 +102,12 @@ fun SetupScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = { SetupHelper.openAccessibilitySettings(context) }) { Text("Open Accessibility") }
         }
 
+        // ---------- 3b. Notification access ----------
+        Header("3b. Notification access (read & reply messages)")
+        StatusRow("Jarvis can read notifications", SetupHelper.isNotificationAccessEnabled(context), refresh)
+        Hint2("Lets Jarvis read new WhatsApp/SMS messages, reply by voice and announce calls. Also needs \"Allow restricted settings\" (step 3a).")
+        OutlinedButton(onClick = { SetupHelper.openNotificationAccess(context) }) { Text("Open Notification access") }
+
         // ---------- 4. vivo battery ----------
         Header("4. vivo: stop Jarvis being killed")
         StatusRow("Battery optimization ignored", SetupHelper.isIgnoringBatteryOptimizations(context), refresh)

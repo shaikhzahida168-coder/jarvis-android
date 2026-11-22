@@ -55,6 +55,9 @@ import com.jarvis.assistant.wake.VoskModel
 import com.jarvis.assistant.wake.WakeWordService
 import com.jarvis.assistant.brain.GroqClient
 import com.jarvis.assistant.data.Memory
+import com.jarvis.assistant.proactive.Reminders
+import com.jarvis.assistant.voice.OrpheusTts
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Dispatchers
@@ -157,6 +160,33 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         // ---------------- Voice ----------------
         Section("Jarvis voice")
+        var engine by remember { mutableStateOf(s.voiceEngine) }
+        var aiVoice by remember { mutableStateOf(s.aiVoice) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = engine == AppSettings.VOICE_PHONE,
+                onClick = { engine = AppSettings.VOICE_PHONE; s.voiceEngine = engine },
+                label = { Text("Phone voice (instant, Hinglish)") },
+            )
+            FilterChip(
+                selected = engine == AppSettings.VOICE_AI,
+                onClick = { engine = AppSettings.VOICE_AI; s.voiceEngine = engine },
+                label = { Text("AI voice (natural)") },
+            )
+        }
+        if (engine == AppSettings.VOICE_AI) {
+            SimpleDropdown(
+                label = "AI voice",
+                options = OrpheusTts.VOICES.map { it to it.replaceFirstChar { c -> c.uppercase() } + if (it in listOf("troy", "daniel", "austin")) " (male)" else " (female)" },
+                selected = aiVoice,
+                onSelect = { aiVoice = it; s.aiVoice = it },
+            )
+            Hint("Natural English voice by Groq (~0.5 s). Hinglish sounds best with the phone voice. One-time step: open the link below, sign in and accept the voice model's terms.")
+            TextButton(onClick = {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OrpheusTts.TERMS_URL)))
+            }) { Text("Accept AI voice terms on console.groq.com") }
+            speaker.lastAiVoiceError?.let { Hint("Last AI voice problem: $it") }
+        }
         val autoName = speaker.phoneTts.autoPickMale()?.name ?: "none found"
         SimpleDropdown(
             label = "Voice",
@@ -190,6 +220,64 @@ fun SettingsScreen(onBack: () -> Unit) {
                 label = { Text("Hindi (hi-IN)") },
             )
         }
+
+        // ---------------- Conversation ----------------
+        Section("Conversation")
+        var continuous by remember { mutableStateOf(s.continuousConversation) }
+        var bargeIn by remember { mutableStateOf(s.interruptByVoice) }
+        var micSound by remember { mutableStateOf(s.micSound) }
+        SwitchRow("Keep listening after answering (no need to say Hey Jarvis again)", continuous) { continuous = it; s.continuousConversation = it }
+        SwitchRow("Interrupt Jarvis by talking while it speaks", bargeIn) { bargeIn = it; s.interruptByVoice = it }
+        SwitchRow("Jarvis sound when the mic turns on", micSound) { micSound = it; s.micSound = it }
+        OutlinedButton(onClick = { speaker.sounds.listenStart() }) { Text("Play mic sound") }
+
+        // ---------------- Proactive ----------------
+        Section("Proactive Jarvis")
+        var briefing by remember { mutableStateOf(s.briefingEnabled) }
+        var bHour by remember { mutableIntStateOf(s.briefingHour) }
+        var bMin by remember { mutableIntStateOf(s.briefingMinute) }
+        var city by remember { mutableStateOf(s.city) }
+        var battery by remember { mutableStateOf(s.batteryAlert) }
+        SwitchRow("Morning briefing (date, battery, reminders, weather)", briefing) {
+            briefing = it; s.briefingEnabled = it; Reminders.scheduleBriefing(context)
+        }
+        if (briefing) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Time: %d:%02d".format(bHour, bMin), color = Color.White, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = {
+                    android.app.TimePickerDialog(context, { _, h, m ->
+                        bHour = h; bMin = m; s.briefingHour = h; s.briefingMinute = m; Reminders.scheduleBriefing(context)
+                    }, bHour, bMin, false).show()
+                }) { Text("Change") }
+            }
+            OutlinedTextField(
+                value = city,
+                onValueChange = { city = it; s.city = it },
+                label = { Text("Your city (for weather)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        SwitchRow("Warn me when battery is low (15%)", battery) { battery = it; s.batteryAlert = it }
+        Text("Reminders", color = Color.White, fontWeight = FontWeight.Bold)
+        Hint("Say \"5 baje yaad dilana ki mummy ko call karna hai\" or \"remind me in 20 minutes to …\".")
+        val fmt = remember { java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.ENGLISH) }
+        if (Reminders.list.isEmpty()) Hint("No reminders.")
+        Reminders.list.sortedBy { it.timeMillis }.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("• ${fmt.format(java.util.Date(r.timeMillis))} – ${r.text}", Modifier.weight(1f), color = Color.White, fontSize = 14.sp)
+                TextButton(onClick = { Reminders.remove(context, r.id) }) { Text("Delete") }
+            }
+        }
+
+        // ---------------- Notifications ----------------
+        Section("Messages & calls")
+        var calls by remember { mutableStateOf(s.announceCalls) }
+        var msgs by remember { mutableStateOf(s.announceMessages) }
+        Hint(if (SetupHelper.isNotificationAccessEnabled(context)) "✓ Notification access is on." else "Needs Notification access: Setup screen → 3b.")
+        SwitchRow("Announce incoming calls (\"Papa ka call aa raha hai\")", calls) { calls = it; s.announceCalls = it }
+        SwitchRow("Read new messages aloud automatically", msgs) { msgs = it; s.announceMessages = it }
+        Hint("Or ask any time: \"naye messages padho\", \"Rahul ko reply karo ki main aa raha hoon\".")
 
         // ---------------- Memory ----------------
         Section("Jarvis memory")
@@ -261,6 +349,15 @@ fun SettingsScreen(onBack: () -> Unit) {
         Hint("Works offline over any app. Say \"Hey Jarvis\" → Jarvis answers \"Ji sir?\" → say your command. Starts again after reboot.")
 
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+/** A label with an on/off switch. */
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Color.White, fontSize = 14.sp)
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

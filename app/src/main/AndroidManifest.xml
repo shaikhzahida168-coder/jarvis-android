@@ -22,6 +22,9 @@
     <!-- Phase 5/6: start after reboot, ask to ignore battery optimization -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Reminders + morning briefing on time -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
 
     <!-- Torch and calling are optional hardware -->
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -133,6 +136,22 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Reminders and the morning briefing -->
+        <receiver
+            android:name=".proactive.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- Read notifications: "naye messages padho", reply by voice, announce calls -->
+        <service
+            android:name=".service.JarvisNotificationListener"
+            android:exported="true"
+            android:label="Jarvis"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Automatic tests only: needs the DUMP permission, which normal apps can't have. -->
         <receiver

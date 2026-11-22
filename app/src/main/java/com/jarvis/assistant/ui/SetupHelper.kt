@@ -35,6 +35,15 @@ object SetupHelper {
         return enabled.split(':').any { it.startsWith(context.packageName + "/") }
     }
 
+    /** True if Jarvis may read notifications (Settings > Notification access). */
+    fun isNotificationAccessEnabled(context: Context): Boolean =
+        androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    fun openNotificationAccess(context: Context) = tryOpen(
+        context,
+        listOf(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), appDetailsIntent(context)),
+    )
+
     /** Tries each intent in order until one opens. Returns true if any worked. */
     private fun tryOpen(context: Context, intents: List<Intent>): Boolean {
         for (i in intents) {

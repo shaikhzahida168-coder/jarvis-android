@@ -77,6 +77,31 @@ object LocalCommands {
         // ---- stop ----
         if (com.jarvis.assistant.actions.Safety.isStopCommand(text)) return result("stop", lang)
 
+        // ---- reminders: "5 baje yaad dilana ki ...", "remind me in 10 minutes to ..." ----
+        parseReminder(text)?.let { return it.copy(lang = lang) }
+
+        // ---- notifications: read / reply ----
+        if (Regex("(?i)\\b(?:messages?|msgs?|notifications?|sandesh)\\b").containsMatchIn(text) &&
+            Regex("(?i)\\b(?:padho|padh|sunao|suna do|read|batao|bata|dikhao|aaye|aaya|kya|kisne|new|naye|nayi|latest|check)\\b").containsMatchIn(text) &&
+            !Regex("(?i)\\b(?:bhejo|send|karo ki|likho)\\b").containsMatchIn(text)
+        ) {
+            return result("read_messages", lang)
+        }
+        Regex("^reply\\s+to\\s+(.+?)\\s+(?:saying|that|with)\\s+(.+)$", RegexOption.IGNORE_CASE).find(text)?.let {
+            return result("reply_message", lang, params = JSONObject().put("contact", clean(it.groupValues[1])).put("message", it.groupValues[2].trim()))
+        }
+        Regex("^(?:(.+?)\\s+(?:ko|ku)\\s+)?(?:reply|jawab|jawaab)\\s+(?:karo|kar do|kardo|do|de do|bhejo)?\\s*(?:ki|that|:)?\\s*(.+)$", RegexOption.IGNORE_CASE).find(text)?.let {
+            val msg = it.groupValues[2].trim()
+            if (msg.isNotEmpty()) return result("reply_message", lang, params = JSONObject().put("contact", clean(it.groupValues[1])).put("message", msg))
+        }
+
+        // ---- live info: weather, scores, news, prices -> answered from the internet ----
+        if (Regex("(?i)\\b(?:weather|mausam|mosam|temperature|tapman|barish|baarish|rain|forecast|score|match|news|khabar|khabren|headlines|price|rate|bhav|stock|share price|sensex|nifty|bitcoin|petrol)\\b").containsMatchIn(text) &&
+            !Regex("(?i)\\b(?:search|youtube|kholo|open|alarm|timer)\\b").containsMatchIn(text)
+        ) {
+            return result("live_answer", lang, say("Ek second sir, check karta hoon.", "One moment sir, checking."), JSONObject().put("query", text))
+        }
+
         // ---- memory: "yaad rakhna ki ..." / "remember that ..." ----
         Regex("^(?:jarvis\\s+)?(?:yaad rakhna|yaad rakho|yaad rakh lo|yad rakhna|remember that|remember|note karo|note kar lo)\\s+(?:ki\\s+|that\\s+)?(.+)$", RegexOption.IGNORE_CASE)
             .find(text)?.let {
@@ -404,6 +429,29 @@ object LocalCommands {
             }
         }
         return total.takeIf { it > 0 }
+    }
+
+    /** "5 baje yaad dilana ki X", "10 minute baad yaad dilana ki X", "remind me at 6 pm to X", "remind me in 20 minutes to X". */
+    fun parseReminder(text: String): BrainResult? {
+        val lower = text.lowercase()
+        if (!Regex("yaad dila|yad dila|yaad dilana|remind me|reminder|yaad karwa|yaad kara").containsMatchIn(lower)) return null
+        // What to remind: after "ki / to / that / about"
+        val what = Regex("(?:\\s(?:ki|ke|to|that|about)\\s|:\\s*)(.+)$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim()
+            ?.takeIf { it.isNotBlank() } ?: return null
+        val whenPart = lower.substringBefore(what.lowercase())
+        val p = JSONObject().put("text", what)
+        val inSecs = if (Regex("baad|later|\\bin\\s+\\d|\\bmein\\b|\\bme\\b").containsMatchIn(whenPart)) parseDuration(whenPart) else null
+        if (inSecs != null) {
+            p.put("in_seconds", inSecs)
+        } else {
+            val clock = parseClock(whenPart) ?: return BrainResult("remind", p, "", Lang.detect(text)) // time missing -> Jarvis asks
+            p.put("hour", clock.first).put("minute", clock.second)
+            // No subah/shaam/am/pm said: Jarvis picks the next sensible time ("5 baje" at 2 PM = 5 PM)
+            val explicit = Regex("subah|savere|morning|\\bam\\b|\\bpm\\b|shaam|sham|raat|night|evening|dopahar|afternoon").containsMatchIn(whenPart)
+            if (!explicit) p.put("guess_pm", true)
+            if (Regex("\\bkal\\b|tomorrow").containsMatchIn(whenPart)) p.put("day", "tomorrow")
+        }
+        return BrainResult("remind", p, "", Lang.detect(text))
     }
 
     // ------------------------------------------------------------------ compatibility

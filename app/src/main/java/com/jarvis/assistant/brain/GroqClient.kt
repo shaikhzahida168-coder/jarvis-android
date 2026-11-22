@@ -90,6 +90,47 @@ object GroqClient {
         throw last ?: BrainException("No AI model available.")
     }
 
+    /**
+     * LIVE answer from the internet (weather, scores, news, prices...).
+     * Uses Groq's built-in web search, then returns 1-2 short spoken sentences.
+     * Takes ~2-3 s. Blocking: call on Dispatchers.IO.
+     */
+    fun liveAnswer(apiKey: String, question: String, hinglish: Boolean): String {
+        if (apiKey.isBlank()) throw BrainException("No Groq API key.", -1)
+        val style = if (hinglish) "natural Hinglish written in Roman script (never Devanagari)" else "English"
+        val messages = JSONArray()
+            .put(message("system", "You are Jarvis, a voice assistant. Search the web for the CURRENT answer, then reply in $style " +
+                "in 1-2 short spoken sentences with the key facts (numbers, names). Call the user sir. No markdown, links, lists or citations."))
+            .put(message("user", question))
+        var last: BrainException? = null
+        for (model in orderByHealth(listOf("openai/gpt-oss-120b", "openai/gpt-oss-20b"))) {
+            try {
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("messages", messages)
+                    .put("temperature", 0.3)
+                    .put("max_tokens", 600)
+                    .put("reasoning_effort", "low")
+                    .put("tools", JSONArray().put(JSONObject().put("type", "browser_search")))
+                return cleanSpoken(request(apiKey, body, 15_000))
+            } catch (e: BrainException) {
+                last = e
+                if (!e.tryAnotherModel) throw e
+                markBusy(model)
+            }
+        }
+        throw last ?: BrainException("Live search unavailable.")
+    }
+
+    /** Removes citation marks like 【1†L22】, links and markdown so the text sounds natural. */
+    fun cleanSpoken(text: String): String = text
+        .replace(Regex("【[^】]*】"), "")
+        .replace(Regex("\\[(\\d+|[^\\]]*†[^\\]]*)\\]"), "")
+        .replace(Regex("https?://\\S+"), "")
+        .replace(Regex("[*_#`>]"), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
     private fun body(
         model: String, messages: JSONArray, json: Boolean, maxTokens: Int, temperature: Double, plain: Boolean = false,
     ): JSONObject {

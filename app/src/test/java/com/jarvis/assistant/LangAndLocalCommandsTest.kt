@@ -170,8 +170,32 @@ class LangAndLocalCommandsTest {
         assertEquals(listOf("open chrome", "search cricket score"), LocalCommands.splitMulti("open chrome and search cricket score"))
     }
 
+    @Test fun remindersMessagesAndLive() {
+        val r = p("5 baje yaad dilana ki mummy ko call karna hai")!!
+        assertEquals("remind", r.intent)
+        assertEquals(5, r.params.getInt("hour"))
+        assertTrue(r.params.getBoolean("guess_pm"))
+        assertEquals("mummy ko call karna hai", r.params.getString("text"))
+        assertEquals(600, p("10 minute baad yaad dilana ki chai bana lo")!!.params.getInt("in_seconds"))
+        assertEquals(18, p("remind me at 6 pm to call papa")!!.params.getInt("hour"))
+        assertEquals("tomorrow", p("kal subah 8 baje yaad dilana ki gym jaana hai")!!.params.getString("day"))
+
+        assertEquals("read_messages", p("naye messages padho")!!.intent)
+        assertEquals("read_messages", p("read my messages")!!.intent)
+        val rep = p("Rahul ko reply karo ki main 5 minute mein aaunga")!!
+        assertEquals("reply_message", rep.intent)
+        assertEquals("Rahul", rep.params.getString("contact"))
+        assertEquals("Priya", p("reply to Priya saying see you soon")!!.params.getString("contact"))
+        // sending a NEW message is still WhatsApp, not "read messages"
+        assertEquals("send_whatsapp", p("Rahul ko message bhejo ki kal milte hain")!!.intent)
+
+        assertEquals("live_answer", p("aaj Delhi ka mausam kaisa hai")!!.intent)
+        assertEquals("live_answer", p("India ka match score kya hai")!!.intent)
+        assertEquals("live_answer", p("petrol ka rate kya hai")!!.intent)
+        assertEquals("play_youtube", p("youtube pe news chalao")!!.intent)
+    }
+
     @Test fun questionsGoToAI() {
-        assertNull(p("aaj mausam kaisa hai"))
         assertNull(p("who is the prime minister of India"))
         assertNull(p("mujhe ek joke sunao"))
     }

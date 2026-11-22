@@ -8,6 +8,7 @@ import com.jarvis.assistant.actions.Safety
 import com.jarvis.assistant.agent.ScreenAgent
 import com.jarvis.assistant.brain.BrainException
 import com.jarvis.assistant.brain.BrainResult
+import com.jarvis.assistant.brain.GroqClient
 import com.jarvis.assistant.brain.JarvisBrain
 import com.jarvis.assistant.brain.Lang
 import com.jarvis.assistant.brain.LocalCommands
@@ -175,7 +176,10 @@ object Assistant {
                 setStatus(Phase.IDLE, "Kuch suna nahi. Tap the mic and try again.")
                 return
             }
-            // Up to 2 follow-up questions in one turn ("Kisko call karun?" -> "Mummy ko")
+            // Conversation loop:
+            //  - Jarvis asked a question ("Kisko call karun?") -> listen for the answer
+            //  - you interrupted Jarvis by talking            -> listen right away
+            //  - continuous conversation is on               -> listen ~5 s for a follow-up
             var followUps = 0
             while (true) {
                 // CORRECTOR: fix mishearings / pick the recogniser guess that makes sense
@@ -191,10 +195,13 @@ object Assistant {
                     speakNow(Lang.pick(Lang.detect(text), "Ji sir.", "Okay."))
                     break
                 }
-                val wantsMore = handleCommand(text)
-                if (!wantsMore || followUps >= 2) break
+                interrupted = false
+                val askedQuestion = handleCommand(text)
+                val keepGoing = askedQuestion || interrupted || settings.continuousConversation
+                if (!keepGoing || followUps >= 8) break
                 followUps++
-                text = listenOnce(settings.speechLang) ?: break
+                setStatus(Phase.LISTENING, if (askedQuestion) "Listening…" else "Aur kuch, sir?")
+                text = listenOnce(settings.speechLang, statusAlreadySet = true) ?: break
             }
             setStatus(Phase.IDLE, "Tap the mic and speak")
         } catch (e: CancellationException) {
@@ -258,6 +265,25 @@ object Assistant {
         return runSteps(plan.steps, combinedReply = plan.reply.takeIf { plan.steps.size > 1 }, label = "AI ${secs(ms)}$backup")
     }
 
+    /** Weather / scores / news: asks the AI to search the web and speaks the answer. */
+    private suspend fun answerLive(query: String, lang: String) {
+        setStatus(Phase.THINKING, "Searching the internet…")
+        val started = System.currentTimeMillis()
+        val answer = try {
+            withContext(Dispatchers.IO) { GroqClient.liveAnswer(settings.groqKey, query, lang == Lang.HINGLISH) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // No key / no internet: open Google instead
+            executor.execute(BrainResult("web_search", org.json.JSONObject().put("query", query), "", lang)) { false }
+            ChatLog.add(Who.SYSTEM, e.message ?: "Live search failed")
+            speakNow(Lang.pick(lang, "Live jawab nahi mil paya, Google pe khol diya.", "Couldn't get a live answer, opened Google instead."))
+            return
+        }
+        ChatLog.add(Who.JARVIS, answer, "live · ${secs(System.currentTimeMillis() - started)}")
+        speakNow(answer)
+    }
+
     /**
      * Carries out one or more actions in order, speaking short results.
      * [combinedReply] = the AI's sentence when it planned several actions.
@@ -281,6 +307,7 @@ object Assistant {
                 if (outcome.say.isNotBlank()) speakNow(outcome.say)
             }
             outcome.after?.invoke()
+            outcome.liveQuery?.let { q -> answerLive(q, r.lang) }
             outcome.screenGoal?.let { goal ->
                 setStatus(Phase.ACTING, "Working on screen…")
                 val summary = agent.run(goal, r.lang)
@@ -299,14 +326,46 @@ object Assistant {
 
     // ------------------------------------------------------------------ voice helpers
 
-    private suspend fun speakNow(text: String) {
+    /** Set when you interrupted Jarvis by talking (then it listens right away). */
+    @Volatile private var interrupted = false
+
+    private suspend fun speakNow(text: String, allowInterrupt: Boolean = true) {
         if (text.isBlank()) return
         _caption.value = text
         _answer.value = text
         val prev = _status.value.phase
         setStatus(Phase.SPEAKING, "Speaking…")
-        speaker.speak(text)
+        if (speaker.speak(text, allowInterrupt && settings.interruptByVoice)) interrupted = true
         if (prev == Phase.ACTING) setStatus(Phase.ACTING, "Working…")
+    }
+
+    // ------------------------------------------------------------------ proactive announcements
+
+    private val recentAnnouncements = HashMap<String, Long>()
+
+    /**
+     * Jarvis speaks on its own (reminders, morning briefing, incoming calls, battery low).
+     * Skipped if Jarvis is busy with you. [once] avoids repeating the same announcement within a minute.
+     */
+    fun announce(text: String, once: String? = null) {
+        scope.launch {
+            if (!initialized || isBusy || text.isBlank()) return@launch
+            val now = System.currentTimeMillis()
+            if (once != null) {
+                recentAnnouncements.entries.removeAll { now - it.value > 60_000 }
+                if (recentAnnouncements.containsKey(once)) return@launch
+                recentAnnouncements[once] = now
+            }
+            job = scope.launch {
+                try {
+                    ChatLog.add(Who.JARVIS, text, "Jarvis (on its own)")
+                    _question.value = ""
+                    speakNow(text, allowInterrupt = false)
+                } finally {
+                    setStatus(Phase.IDLE, "Tap the mic and speak")
+                }
+            }
+        }
     }
 
     /** Asks a question by voice and returns the spoken answer (or null). */
@@ -349,7 +408,15 @@ object Assistant {
         earlyAccept: ((String) -> Boolean)? = { LocalCommands.isCompleteQuickCommand(TextFixer.fix(it)) },
     ): String? {
         if (!statusAlreadySet) setStatus(Phase.LISTENING, "Listening… ($lang)")
-        return listener.listen(lang, earlyAccept)
+        if (settings.micSound) {
+            // Jarvis's own "ti-ding" instead of the phone's default mic beep
+            speaker.sounds.listenStart()
+            delay(130)
+            speaker.sounds.muteSystemBeep()
+        }
+        val heard = listener.listen(lang, earlyAccept)
+        if (settings.micSound && heard != null) speaker.sounds.listenEnd()
+        return heard
     }
 
     private fun secs(ms: Long) = String.format(Locale.US, "%.1fs", ms / 1000.0)

@@ -19,6 +19,7 @@ import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 import com.jarvis.assistant.brain.BrainResult
 import com.jarvis.assistant.brain.Lang
 import com.jarvis.assistant.data.Memory
+import com.jarvis.assistant.service.JarvisNotificationListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -38,6 +39,8 @@ data class Outcome(
     val after: (suspend () -> Unit)? = null,
     val followUp: Boolean = false,
     val screenGoal: String? = null,
+    /** Answer this from the live internet after speaking [say] (weather, scores, news...). */
+    val liveQuery: String? = null,
 )
 
 /**
@@ -198,6 +201,28 @@ class ActionExecutor(private val context: Context) {
 
             "stop" -> Outcome("")
 
+            "live_answer" -> {
+                val q = p.optString("query").ifBlank { reply }
+                Outcome(reply.ifBlank { say("Ek second sir.", "One moment, sir.") }, liveQuery = q)
+            }
+
+            "remind" -> remind(p, lang)
+
+            "read_messages" -> readMessages(lang)
+
+            "reply_message" -> {
+                val msg = p.optString("message")
+                if (msg.isBlank()) return Outcome(say("Kya reply karun?", "What should I reply?"), followUp = true)
+                if (!JarvisNotificationListener.isRunning()) return Outcome(notifAccessHelp(lang))
+                val target = JarvisNotificationListener.findFrom(p.optString("contact"))
+                    ?: return Outcome(say("Reply karne layak koi message nahi mila.", "I couldn't find a message to reply to."))
+                if (!confirm(say("${target.sender} ko ${target.app} pe reply karun: \"$msg\"?", "Reply to ${target.sender} on ${target.app}: \"$msg\"?"))) {
+                    return Outcome(say("Theek hai, nahi bheja.", "Okay, not sent."))
+                }
+                if (JarvisNotificationListener.reply(target, msg)) Outcome(say("Reply bhej diya.", "Reply sent."))
+                else Outcome(say("Reply nahi bhej paya.", "Couldn't send the reply."))
+            }
+
             "tell_time" -> {
                 val time = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date())
                 Outcome(say("Abhi $time ho rahe hain, sir.", "It's $time, sir."))
@@ -233,6 +258,57 @@ class ActionExecutor(private val context: Context) {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private fun notifAccessHelp(lang: String) = Lang.pick(
+        lang,
+        "Iske liye Notification access chahiye. Setup screen mein 'Notification access' on kijiye.",
+        "I need Notification access for that. Turn it on in the Setup screen.",
+    )
+
+    /** "5 baje yaad dilana ki ..." -> schedules a spoken reminder. */
+    private fun remind(p: org.json.JSONObject, lang: String): Outcome {
+        fun say(h: String, e: String) = Lang.pick(lang, h, e)
+        val text = p.optString("text").trim()
+        if (text.isBlank()) return Outcome(say("Kis baat ka reminder lagaun?", "What should I remind you about?"), followUp = true)
+        val now = java.util.Calendar.getInstance()
+        val at: Long = when {
+            p.has("in_seconds") -> System.currentTimeMillis() + p.optLong("in_seconds") * 1000
+            p.has("hour") -> {
+                var hour = p.optInt("hour")
+                val minute = p.optInt("minute", 0)
+                val cal = java.util.Calendar.getInstance().apply {
+                    set(java.util.Calendar.HOUR_OF_DAY, hour); set(java.util.Calendar.MINUTE, minute); set(java.util.Calendar.SECOND, 0)
+                }
+                if (p.optString("day") == "tomorrow") cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                else if (cal.before(now)) {
+                    // "5 baje" said at 2 PM means 5 PM today, not 5 AM tomorrow
+                    if (p.optBoolean("guess_pm") && hour < 12) {
+                        cal.set(java.util.Calendar.HOUR_OF_DAY, hour + 12)
+                        if (cal.before(now)) { cal.set(java.util.Calendar.HOUR_OF_DAY, hour); cal.add(java.util.Calendar.DAY_OF_YEAR, 1) }
+                    } else cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                }
+                cal.timeInMillis
+            }
+            else -> return Outcome(say("Kitne baje yaad dilaun?", "What time should I remind you?"), followUp = true)
+        }
+        com.jarvis.assistant.proactive.Reminders.add(context, at, text)
+        val time = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date(at))
+        val dayWord = if (java.util.Calendar.getInstance().apply { timeInMillis = at }.get(java.util.Calendar.DAY_OF_YEAR) != now.get(java.util.Calendar.DAY_OF_YEAR)) say(" kal", " tomorrow") else ""
+        return Outcome(say("Theek hai sir,$dayWord $time pe yaad dila dunga.", "Okay sir, I'll remind you at $time$dayWord."))
+    }
+
+    /** Reads out the newest unread messages from notifications. */
+    private fun readMessages(lang: String): Outcome {
+        fun say(h: String, e: String) = Lang.pick(lang, h, e)
+        if (!JarvisNotificationListener.isRunning()) return Outcome(notifAccessHelp(lang))
+        val unread = JarvisNotificationListener.messages(onlyUnread = true).take(5)
+        if (unread.isEmpty()) return Outcome(say("Koi naya message nahi hai, sir.", "No new messages, sir."))
+        JarvisNotificationListener.markRead(unread)
+        val lines = unread.joinToString(" ") { m ->
+            say("${m.sender} ne ${m.app} pe likha: ${m.text.take(160)}.", "${m.sender} on ${m.app}: ${m.text.take(160)}.")
+        }
+        return Outcome(say("${unread.size} naye message. ", "${unread.size} new messages. ") + lines)
+    }
 
     /** Search inside an app: direct links where possible, otherwise the screen agent types it. */
     private fun appSearch(appName: String, query: String, lang: String, reply: String): Outcome {

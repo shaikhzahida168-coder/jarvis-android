@@ -41,6 +41,9 @@ cmd "settings kholo" 5
 adb shell am start -n $PKG/.MainActivity --es screen home
 cmd "mummy ko call karo" 8
 cmd "kal subah 6 baje ka alarm laga do" 8
+cmd "10 minute baad yaad dilana ki chai bana lo" 7
+cmd "naye messages padho" 7
+cmd "aaj Delhi ka mausam kaisa hai" 9
 adb shell am start -n $PKG/.MainActivity --es screen home
 shot 09-home-after-commands 3
 

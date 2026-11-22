@@ -26,6 +26,8 @@ class BootReceiver : BroadcastReceiver() {
             action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
 
+        // Alarms are cleared by a reboot: schedule reminders + morning briefing again.
+        runCatching { com.jarvis.assistant.proactive.Reminders.rescheduleAll(context) }
         if (Assistant.settings.bubbleEnabled) runCatching { BubbleService.start(context) }
         if (Assistant.settings.wakeEnabled && VoskModel.isReady(context)) {
             WakeWordService.startIfEnabled(context, fromBoot = true)
