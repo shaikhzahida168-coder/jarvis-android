@@ -12,12 +12,15 @@ class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("jarvis_settings", Context.MODE_PRIVATE)
 
     companion object {
-        /** Fast conversation brain on Groq (~1000 words/second). */
-        const val DEFAULT_BRAIN_MODEL = "openai/gpt-oss-20b"
-        /** Smarter model for screen control (still fast on Groq). */
+        /**
+         * Conversation brain on Groq. Tested: ~0.5 s per answer, best Hinglish and memory.
+         * (gpt-oss-20b was equally fast but forgot memory facts more often.)
+         */
+        const val DEFAULT_BRAIN_MODEL = "openai/gpt-oss-120b"
+        /** Screen control: tested ~0.4–1.0 s per step. */
         const val DEFAULT_AGENT_MODEL = "openai/gpt-oss-120b"
-        /** Used automatically if the chosen model is busy. */
-        val BACKUP_MODELS = listOf("llama-3.3-70b-versatile", "llama-3.1-8b-instant")
+        /** Used automatically if the chosen model is busy (both available on Groq, tested). */
+        val BACKUP_MODELS = listOf("qwen/qwen3.8-27b", "openai/gpt-oss-20b")
 
         const val LANG_EN_IN = "en-IN"
         const val LANG_HI_IN = "hi-IN"

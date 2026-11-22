@@ -116,6 +116,8 @@ object GroqClient {
             conn.useCaches = false
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+            // Groq's firewall rejects some generic client names; send our own.
+            conn.setRequestProperty("User-Agent", "Jarvis-Android/2.0")
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             stage = "waiting for the answer"
             val code = conn.responseCode

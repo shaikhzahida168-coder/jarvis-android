@@ -25,8 +25,8 @@ object LocalCommands {
     private fun clean(s: String): String {
         val filler = setOf("please", "jarvis", "zara", "jara", "plz", "pls", "ek", "the", "a", "ok", "okay", "hey", "bhai", "yaar", "sir")
         val w = s.trim().split(Regex("\\s+")).toMutableList()
-        while (w.isNotEmpty() && w.first() in filler) w.removeAt(0)
-        while (w.isNotEmpty() && w.last() in filler) w.removeAt(w.size - 1)
+        while (w.isNotEmpty() && w.first().lowercase() in filler) w.removeAt(0)
+        while (w.isNotEmpty() && w.last().lowercase() in filler) w.removeAt(w.size - 1)
         return w.joinToString(" ").trim()
     }
 
@@ -96,6 +96,11 @@ object LocalCommands {
             }
         }
 
+        // ---- silent / vibrate mode ----
+        if (t.hasAny("silent", "vibrate", "vibration") && !t.hasAny("off", "hatao", "band")) {
+            return result("volume", lang, say("Phone silent kar diya.", "Phone is on silent."), JSONObject().put("action", "mute"))
+        }
+
         // ---- volume ----
         if (t.hasAny("volume", "awaaz", "awaz", "aawaz", "aavaz", "avaaz", "sound")) {
             val action = when {
@@ -161,7 +166,7 @@ object LocalCommands {
                 return result("call", lang, params = JSONObject().put("contact", who))
             }
         }
-        Regex("^(?:call|phone|dial|ring)\\s+(?:to\\s+)?(.+?)(?:\\s+(?:please|now|abhi))?$", RegexOption.IGNORE_CASE).find(text)?.let {
+        Regex("^(?:call|dial|ring)\\s+(?:to\\s+)?(.+?)(?:\\s+(?:please|now|abhi))?$", RegexOption.IGNORE_CASE).find(text)?.let {
             val who = clean(it.groupValues[1])
             if (who.isNotEmpty() && !lower.contains("whatsapp")) return result("call", lang, params = JSONObject().put("contact", who))
         }
@@ -247,6 +252,12 @@ object LocalCommands {
         val isSms = Regex("\\bsms\\b|\\btext\\b").containsMatchIn(lower)
         val isMsg = Regex("\\bmessage\\b|\\bmsg\\b|\\bmessej\\b|\\bmesage\\b|\\bmassage\\b").containsMatchIn(lower)
         if (!isWa && !isSms && !isMsg) return null
+        // "WhatsApp kholo" / "open messages" = open the app, not send a message
+        val openWords = setOf(
+            "whatsapp", "whats", "app", "watsapp", "whatsap", "wp", "sms", "message", "messages", "msg", "text",
+            "kholo", "khol", "do", "de", "open", "karo", "start", "launch", "chalu", "chalao", "please", "jarvis", "zara",
+        )
+        if (Lang.words(lower).all { it in openWords }) return null
         val intent = if (isSms && !isWa) "send_sms" else "send_whatsapp"
 
         // "Rahul ko WhatsApp karo ki main late aaunga"  /  "Rahul ko message bhejo ki ..."
@@ -282,9 +293,11 @@ object LocalCommands {
             lower.contains("facebook") || lower.contains("fb") -> "Facebook"
             else -> "Instagram"
         }
-        val who = Regex("^(.+?)\\s+(?:ko|ka|ke|ki)\\s+", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.let { clean(it) }
-            ?: Regex("(?:follow|subscribe to|subscribe)\\s+(.+?)(?:\\s+on\\s+\\w+)?$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.let { clean(it) }
+        val found = Regex("^(.+?)\\s+(?:ko|ka|ke|ki)\\s+", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
+            ?: Regex("(?:follow|subscribe to|subscribe)\\s+(.+?)(?:\\s+on\\s+\\w+)?$", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)
             ?: return null
+        // "Instagram pe cristiano" -> "cristiano"
+        val who = clean(found.replace(Regex("^(?:instagram|insta|youtube|twitter|facebook|fb|x)\\s+(?:pe|par|pr|me|mein|on)\\s+", RegexOption.IGNORE_CASE), ""))
         if (who.isBlank() || who.lowercase() in setOf("karo", "kar", "do", "kar do", "me", "mujhe", "this", "isko", "usko", "ise", "use")) return null
         return when (verb) {
             "follow" -> "Open $app, search for \"$who\", open the matching profile and tap Follow. Then finish."
@@ -299,7 +312,8 @@ object LocalCommands {
         val mentionsYt = lower.contains("youtube") || lower.contains("you tube") || Regex("\\byt\\b").containsMatchIn(lower)
         val music = Regex("\\bgaana\\b|\\bgana\\b|\\bgaane\\b|\\bsong\\b|\\bsongs\\b|\\bmusic\\b|\\bvideo\\b|\\bbhajan\\b").containsMatchIn(lower)
         val playVerb = Regex("\\b(?:chalao|chala do|lagao|laga do|bajao|baja do|play|sunao|suna do|dikhao|chalaao)\\b").containsMatchIn(lower)
-        if (!(mentionsYt || (music && playVerb) || lower.startsWith("play "))) return null
+        val startsPlay = lower.startsWith("play ") && !lower.startsWith("play store")
+        if (!(mentionsYt || (music && playVerb) || startsPlay)) return null
         val search = Regex("\\bsearch\\b|\\bdhundo\\b").containsMatchIn(lower)
         // "YouTube kholo" / "open YouTube" = just open the app
         val openOnly = Lang.words(lower).all { it in setOf("youtube", "you", "tube", "yt", "kholo", "khol", "do", "open", "start", "launch", "karo", "app", "please", "jarvis", "chalao", "chalu") }

@@ -155,6 +155,21 @@ class LangAndLocalCommandsTest {
         assertFalse(LocalCommands.isCompleteQuickCommand("mummy ko call"))
     }
 
+    @Test fun bugsFoundInRealSentences() {
+        // "WhatsApp kholo" must OPEN WhatsApp, not message someone called "kholo"
+        assertEquals("open_app", p("WhatsApp kholo")!!.intent)
+        assertEquals("WhatsApp", p("Jarvis WhatsApp kholo")!!.params.getString("app"))
+        // "phone silent kar do" must not call anyone
+        assertEquals("volume", p("phone silent kar do")!!.intent)
+        // Play Store is not YouTube
+        val ps = p("play store pe free fire search karo")!!
+        assertEquals("app_search", ps.intent)
+        assertEquals("free fire", ps.params.getString("query"))
+        // Person's name without "Instagram pe"
+        assertTrue(p("Instagram pe cristiano ko follow karo")!!.params.getString("goal").contains("\"cristiano\""))
+        assertEquals(listOf("open chrome", "search cricket score"), LocalCommands.splitMulti("open chrome and search cricket score"))
+    }
+
     @Test fun questionsGoToAI() {
         assertNull(p("aaj mausam kaisa hai"))
         assertNull(p("who is the prime minister of India"))
