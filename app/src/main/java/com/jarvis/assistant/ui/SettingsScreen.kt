@@ -72,6 +72,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var style by remember { mutableStateOf(s.stylePrompt) }
     var lang by remember { mutableStateOf(s.speechLang) }
     var phoneVoice by remember { mutableStateOf(s.phoneVoice) }
+    var replyVoice by remember { mutableStateOf(s.replyVoice) }
     var bubble by remember { mutableStateOf(s.bubbleEnabled && Settings.canDrawOverlays(context)) }
     var voiceMsg by remember { mutableStateOf("") }
 
@@ -130,6 +131,20 @@ fun SettingsScreen(onBack: () -> Unit) {
 
         // ---------------- Jarvis voice ----------------
         Section("Jarvis voice (Gemini)")
+        Text("Speak replies with:", color = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = replyVoice == AppSettings.REPLY_VOICE_GEMINI,
+                onClick = { replyVoice = AppSettings.REPLY_VOICE_GEMINI; s.replyVoice = replyVoice },
+                label = { Text("Jarvis voice (best)") },
+            )
+            FilterChip(
+                selected = replyVoice == AppSettings.REPLY_VOICE_PHONE,
+                onClick = { replyVoice = AppSettings.REPLY_VOICE_PHONE; s.replyVoice = replyVoice },
+                label = { Text("Phone voice (instant)") },
+            )
+        }
+        Hint("Jarvis voice now streams, so it starts talking sooner. Saved quick phrases always use the Jarvis voice.")
         SimpleDropdown(
             label = "Voice",
             options = AppSettings.MALE_VOICES.map { it to it },

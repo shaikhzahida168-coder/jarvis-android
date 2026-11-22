@@ -11,15 +11,14 @@ class TtsAudio(val pcm: ByteArray, val sampleRate: Int)
 
 /**
  * Turns text into speech using Gemini's text-to-speech model.
- * Blocking network call: run on a background thread.
+ * Blocking network calls: run on a background thread.
  */
 object GeminiTts {
 
-    fun synthesize(apiKey: String, model: String, voice: String, style: String, text: String): TtsAudio {
+    private fun requestBody(voice: String, style: String, text: String): JSONObject {
         // The style goes before the text, telling the model HOW to speak.
         val prompt = "${style.trim()}\n\nSay exactly this, nothing else:\n$text"
-
-        val body = JSONObject()
+        return JSONObject()
             .put("contents", JSONArray().put(GeminiClient.content("user", prompt)))
             .put(
                 "generationConfig",
@@ -33,16 +32,43 @@ object GeminiTts {
                         ),
                     ),
             )
-
-        val parts = GeminiClient.firstParts(GeminiClient.generate(apiKey, model, body, readTimeoutMs = 25_000))
-        for (i in 0 until parts.length()) {
-            val inline = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
-            val bytes = Base64.decode(inline.getString("data"), Base64.DEFAULT)
-            // mimeType looks like "audio/L16;codec=pcm;rate=24000"
-            val rate = Regex("rate=(\\d+)").find(inline.optString("mimeType"))
-                ?.groupValues?.get(1)?.toIntOrNull() ?: 24_000
-            return TtsAudio(bytes, rate)
-        }
-        throw GeminiException("Gemini TTS returned no audio.")
     }
+
+    /**
+     * Streams speech: [onAudio] receives each piece of audio as soon as Gemini
+     * sends it, so playback can start before the whole sentence is ready.
+     * Return false from [onAudio] to stop. Returns the complete audio (for the cache).
+     */
+    fun stream(
+        apiKey: String,
+        model: String,
+        voice: String,
+        style: String,
+        text: String,
+        onAudio: (pcm: ByteArray, sampleRate: Int) -> Boolean,
+    ): TtsAudio {
+        val all = java.io.ByteArrayOutputStream()
+        var rate = 24_000
+        GeminiClient.stream(apiKey, model, requestBody(voice, style, text), readTimeoutMs = 25_000) { chunk ->
+            var keepGoing = true
+            val parts = chunk.optJSONArray("candidates")?.optJSONObject(0)
+                ?.optJSONObject("content")?.optJSONArray("parts")
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val inline = parts.getJSONObject(i).optJSONObject("inlineData") ?: continue
+                    val bytes = Base64.decode(inline.getString("data"), Base64.DEFAULT)
+                    rate = parseRate(inline.optString("mimeType"))
+                    all.write(bytes)
+                    if (!onAudio(bytes, rate)) keepGoing = false
+                }
+            }
+            keepGoing
+        }
+        if (all.size() == 0) throw GeminiException("Gemini TTS returned no audio.")
+        return TtsAudio(all.toByteArray(), rate)
+    }
+
+    /** mimeType looks like "audio/L16;codec=pcm;rate=24000" */
+    private fun parseRate(mime: String): Int =
+        Regex("rate=(\\d+)").find(mime)?.groupValues?.get(1)?.toIntOrNull() ?: 24_000
 }

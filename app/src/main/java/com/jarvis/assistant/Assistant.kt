@@ -1,6 +1,7 @@
 package com.jarvis.assistant
 
 import android.content.Context
+import com.jarvis.assistant.brain.GeminiClient
 import com.jarvis.assistant.brain.JarvisBrain
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.data.ChatLog
@@ -96,6 +97,8 @@ object Assistant {
     private suspend fun runTurn() {
         try {
             speaker.stop()
+            // Open the connection to Gemini now, while you're still talking.
+            scope.launch(Dispatchers.IO) { GeminiClient.warmUp() }
 
             // 1. LISTEN
             val heard = listenWithRetry()
@@ -107,6 +110,7 @@ object Assistant {
 
             // 2. THINK
             setStatus(Phase.THINKING, "Thinking…")
+            val thinkStart = System.currentTimeMillis()
             val result = try {
                 withContext(Dispatchers.IO) { brain.think(heard) }
             } catch (e: CancellationException) {
@@ -122,11 +126,15 @@ object Assistant {
             val understood = "understood: ${result.intent}" +
                 (if (result.params.length() > 0) " ${result.params}" else "") +
                 " · ${result.lang}"
+            val thinkMs = System.currentTimeMillis() - thinkStart
             ChatLog.add(Who.JARVIS, result.reply, understood)
 
             // 3. SPEAK
             setStatus(Phase.SPEAKING, "Speaking…")
             speaker.speak(result.reply)
+
+            // Show how long each step took, e.g. "think 1.8s · voice 0.9s"
+            ChatLog.updateLastDetail("$understood\nthink ${secs(thinkMs)} · voice ${secs(speaker.lastFirstSoundMs)}")
             setStatus(Phase.IDLE, "Tap the mic and speak")
         } catch (e: CancellationException) {
             throw e
@@ -152,6 +160,8 @@ object Assistant {
         setStatus(Phase.LISTENING, "Phir se boliye… ($other)")
         return listener.listen(other)
     }
+
+    private fun secs(ms: Long) = String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
 
     private fun setStatus(phase: Phase, message: String) {
         _status.value = Status(phase, message)

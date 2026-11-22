@@ -39,11 +39,22 @@ class Speaker(context: Context, private val settings: AppSettings) {
     var lastError: String? = null
         private set
 
+    /** How long the last reply took until the first sound (ms). For the timing info in the chat. */
+    var lastFirstSoundMs: Long = 0
+        private set
+
     /** Speaks [text]. Never throws; falls back to the phone voice if needed. */
     suspend fun speak(text: String) {
         if (text.isBlank()) return
+        val started = System.currentTimeMillis()
+        lastFirstSoundMs = 0
         val ok = try {
-            speakWithGemini(text)
+            // "Fast mode": phone voice for everything except saved phrases.
+            if (settings.replyVoice == AppSettings.REPLY_VOICE_PHONE && !isCached(text)) {
+                false
+            } else {
+                speakWithGemini(text, started)
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -51,23 +62,49 @@ class Speaker(context: Context, private val settings: AppSettings) {
             Log.w(TAG, "Gemini voice failed, using phone voice: ${e.message}")
             false
         }
-        if (!ok) speakWithPhone(text)
+        if (!ok) {
+            lastFirstSoundMs = System.currentTimeMillis() - started
+            speakWithPhone(text)
+        }
     }
 
     /** Uses only the Android voice (also used by the "Test phone voice" button). */
     suspend fun speakWithPhone(text: String) = phoneTts.speak(text, settings.phoneVoice)
 
     /**
-     * Plays from cache, or downloads from Gemini. Returns false (without throwing)
-     * only if there's no API key; throws on network/API errors.
+     * Plays from cache, or STREAMS from Gemini (sound starts with the first piece).
+     * Returns false only if there's no API key; throws on network/API errors.
      */
-    suspend fun speakWithGemini(text: String): Boolean {
+    suspend fun speakWithGemini(text: String, started: Long = System.currentTimeMillis()): Boolean {
         if (settings.apiKey.isBlank()) {
             lastError = "No API key"
             return false
         }
-        val audio = loadOrFetch(text)
-        player.play(audio.pcm, audio.sampleRate)
+        val file = cacheFile(text)
+        val cached = withContext(Dispatchers.IO) { readCache(file) }
+        if (cached != null) {
+            lastFirstSoundMs = System.currentTimeMillis() - started
+            player.play(cached.pcm, cached.sampleRate)
+            return true
+        }
+
+        var full: TtsAudio? = null
+        var complete = true
+        player.playStreaming { feed ->
+            full = GeminiTts.stream(
+                settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, text,
+            ) { pcm, rate ->
+                if (lastFirstSoundMs == 0L) lastFirstSoundMs = System.currentTimeMillis() - started
+                val keepGoing = feed(pcm, rate)
+                if (!keepGoing) complete = false
+                keepGoing
+            }
+        }
+        // Save short replies for next time (only if we got the whole sentence).
+        val audio = full
+        if (audio != null && complete && text.length <= CACHE_MAX_CHARS) {
+            withContext(Dispatchers.IO) { writeCache(file, audio) }
+        }
         lastError = null
         return true
     }
@@ -76,7 +113,18 @@ class Speaker(context: Context, private val settings: AppSettings) {
     suspend fun prepareCommonPhrases(): Int {
         var count = 0
         for (p in COMMON_PHRASES) {
-            if (runCatching { loadOrFetch(p, forceCache = true) }.isSuccess) count++
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = cacheFile(p)
+                    if (readCache(file) == null) {
+                        val audio = GeminiTts.stream(
+                            settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, p,
+                        ) { _, _ -> true }
+                        writeCache(file, audio)
+                    }
+                }.onFailure { lastError = it.message }.isSuccess
+            }
+            if (ok) count++
         }
         return count
     }
@@ -88,16 +136,7 @@ class Speaker(context: Context, private val settings: AppSettings) {
 
     // ---------- cache helpers ----------
 
-    private suspend fun loadOrFetch(text: String, forceCache: Boolean = false): TtsAudio =
-        withContext(Dispatchers.IO) {
-            val file = cacheFile(text)
-            readCache(file)?.let { return@withContext it }
-            val audio = GeminiTts.synthesize(
-                settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, text,
-            )
-            if (forceCache || text.length <= CACHE_MAX_CHARS) writeCache(file, audio)
-            audio
-        }
+    private fun isCached(text: String) = cacheFile(text).exists()
 
     /** File name depends on text + voice + style + model, so changing the voice re-records. */
     private fun cacheFile(text: String): File {

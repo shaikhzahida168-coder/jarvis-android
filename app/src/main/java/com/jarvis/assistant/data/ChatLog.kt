@@ -30,5 +30,12 @@ object ChatLog {
         while (entries.size > 200) entries.removeAt(0)
     }
 
+    /** Replaces the small grey line under the newest message (used for timings). */
+    fun updateLastDetail(detail: String) {
+        if (entries.isEmpty()) return
+        val last = entries.size - 1
+        entries[last] = entries[last].copy(detail = detail)
+    }
+
     fun clear() = entries.clear()
 }

@@ -26,6 +26,10 @@ class AppSettings(context: Context) {
         const val LANG_EN_IN = "en-IN"
         const val LANG_HI_IN = "hi-IN"
 
+        /** How replies are spoken. */
+        const val REPLY_VOICE_GEMINI = "gemini" // JARVIS-style voice, needs internet, ~1-3 s
+        const val REPLY_VOICE_PHONE = "phone"   // instant robotic voice, works offline
+
         /** Empty string = let Jarvis auto-pick a male Indian phone voice. */
         const val PHONE_VOICE_AUTO = ""
     }
@@ -63,6 +67,11 @@ class AppSettings(context: Context) {
     var phoneVoice: String
         get() = str("phone_voice", PHONE_VOICE_AUTO)
         set(v) = put("phone_voice", v)
+
+    /** Gemini voice (best) or phone voice (instant). Saved phrases always use Gemini voice. */
+    var replyVoice: String
+        get() = str("reply_voice", REPLY_VOICE_GEMINI)
+        set(v) = put("reply_voice", v)
 
     var bubbleEnabled: Boolean
         get() = prefs.getBoolean("bubble", false)
