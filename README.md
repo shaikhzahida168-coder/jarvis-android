@@ -80,7 +80,8 @@ differ by version, so the buttons try several pages):
 - **Quick Settings tile**: swipe down → edit ✏️ → drag **Jarvis** into the panel.
 - **Floating bubble**: Settings → *Floating bubble* ON. Tap = talk, tap while busy = stop, drag to move.
 - **"Hey Jarvis"**: Settings → *Listen for "Hey Jarvis"* ON (downloads a ~40 MB offline model once).
-  Wait for the beep, then speak. *Battery saver* = only listens while the screen is on or charging.
+  Jarvis answers "Ji sir, bataiye." – then say your command. Works over any app (YouTube, Camera, Gallery…).
+  *Battery saver* = only listens while the screen is on or charging.
 
 ### Stopping Jarvis instantly
 Say **"stop"** (with Hey Jarvis on), tap the **bubble**, press **Volume Down** (Accessibility on),

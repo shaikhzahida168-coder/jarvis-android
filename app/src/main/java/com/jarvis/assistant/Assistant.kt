@@ -101,6 +101,12 @@ object Assistant {
         job = scope.launch { runTurn(typed = null) }
     }
 
+    /** Started by "Hey Jarvis": greets you ("Ji sir, bataiye?") and then listens. */
+    fun startFromWakeWord() {
+        if (isBusy) return
+        job = scope.launch { runTurn(typed = null, greet = true) }
+    }
+
     /** Runs a command as if you had said it (used for testing and typed commands). */
     fun runText(text: String) {
         if (isBusy) stop()
@@ -130,13 +136,17 @@ object Assistant {
 
     // ------------------------------------------------------------------ one turn
 
-    private suspend fun runTurn(typed: String?) {
+    private suspend fun runTurn(typed: String?, greet: Boolean = false) {
         // Keep mic access while we work inside other apps (not needed if
         // the "Hey Jarvis" service is already running in the foreground).
         // Android only allows starting it while Jarvis's screen is visible.
         if (!WakeWordService.isRunning && MainActivity.isVisible) SessionService.start(appContext)
         try {
             speaker.stop()
+            if (greet) {
+                setStatus(Phase.SPEAKING, "Ji sir?")
+                speaker.speakQuick(Speaker.GREETING)
+            }
             var text = typed ?: listenWithRetry()
             if (text == null) {
                 setStatus(Phase.IDLE, "Kuch suna nahi. Tap the mic and try again.")

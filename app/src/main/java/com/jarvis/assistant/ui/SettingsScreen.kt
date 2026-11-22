@@ -273,6 +273,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                     scope.launch {
                         // Downloads the offline model the first time (~40 MB), then starts.
                         if (VoskModel.ensure(context)) WakeWordService.start(context)
+                        // Save "Ji sir, bataiye." etc. in the Jarvis voice so the greeting is instant.
+                        if (s.apiKey.isNotBlank()) speaker.prepareCommonPhrases()
                     }
                 } else {
                     WakeWordService.stop(context)
@@ -284,7 +286,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Switch(checked = saver, onCheckedChange = { saver = it; s.wakeBatterySaver = it })
         }
         if (modelStatus.isNotEmpty()) Hint(modelStatus)
-        Hint("Works offline. Say \"Hey Jarvis\", wait for the beep, then speak. Starts again after reboot.")
+        Hint("Works offline over any app. Say \"Hey Jarvis\" → Jarvis answers \"Ji sir, bataiye\" → say your command. Starts again after reboot.")
 
         Spacer(Modifier.height(40.dp))
     }

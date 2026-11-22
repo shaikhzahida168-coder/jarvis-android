@@ -21,6 +21,9 @@ class Speaker(context: Context, private val settings: AppSettings) {
     companion object {
         private const val TAG = "JarvisSpeaker"
 
+        /** What Jarvis says after "Hey Jarvis". */
+        const val GREETING = "Ji sir, bataiye."
+
         /** Phrases prepared in advance so they play instantly. */
         val COMMON_PHRASES = listOf(
             "Ji sir.", "Ho gaya.", "Done.", "Opening…", "Ek second, sir.",
@@ -75,6 +78,15 @@ class Speaker(context: Context, private val settings: AppSettings) {
             lastFirstSoundMs = System.currentTimeMillis() - started
             speakWithPhone(text)
         }
+    }
+
+    /**
+     * For short phrases that must play INSTANTLY (the "Hey Jarvis" greeting):
+     * the saved Jarvis voice if it's ready, otherwise the phone voice. Never waits for the internet.
+     */
+    suspend fun speakQuick(text: String) {
+        val cached = if (settings.apiKey.isNotBlank()) withContext(Dispatchers.IO) { readCache(cacheFile(text)) } else null
+        if (cached != null) player.play(cached.pcm, cached.sampleRate) else speakWithPhone(text)
     }
 
     /** Uses only the Android voice (also used by the "Test phone voice" button). */

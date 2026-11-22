@@ -9,8 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.os.BatteryManager
 import android.os.IBinder
 import android.os.PowerManager
@@ -77,7 +75,6 @@ class WakeWordService : Service(), RecognitionListener {
     private var recognizer: Recognizer? = null
     private var speech: SpeechService? = null
     private var listening = false
-    private var beeper: ToneGenerator? = null
     private var screenOn = true
     private var charging = false
 
@@ -140,7 +137,6 @@ class WakeWordService : Service(), RecognitionListener {
         stopMic()
         runCatching { recognizer?.close() }
         runCatching { model?.close() }
-        runCatching { beeper?.release() }
         scope.cancel()
         super.onDestroy()
     }
@@ -161,8 +157,12 @@ class WakeWordService : Service(), RecognitionListener {
     private fun updateListening() {
         if (recognizer == null) return
         val batteryOk = !Assistant.settings.wakeBatterySaver || screenOn || charging
-        val jarvisNeedsMic = Assistant.status.value.phase == Phase.LISTENING
-        val shouldListen = batteryOk && !jarvisNeedsMic
+        // While Jarvis is speaking or listening, our mic stays off (so Jarvis can't
+        // hear itself, and the real speech recognizer gets the mic). While it's
+        // thinking or working inside an app, we listen for "stop".
+        val phase = Assistant.status.value.phase
+        val jarvisBusyWithAudio = Assistant.isBusy && phase != Phase.THINKING && phase != Phase.ACTING
+        val shouldListen = batteryOk && !jarvisBusyWithAudio
         if (shouldListen && !listening) startMic() else if (!shouldListen && listening) stopMic()
     }
 
@@ -204,13 +204,9 @@ class WakeWordService : Service(), RecognitionListener {
         if (text.isBlank()) return
         Log.d(TAG, "heard: $text")
         if (text.contains("jarvis") && !Assistant.isBusy) {
-            // Short beep so you know Jarvis is listening, then start a normal turn.
-            runCatching {
-                val tone = beeper ?: ToneGenerator(AudioManager.STREAM_MUSIC, 60).also { beeper = it }
-                tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
-            }
+            // Jarvis says "Ji sir, bataiye." and then listens for your command.
             stopMic() // free the microphone for the real speech recognizer
-            Assistant.start()
+            Assistant.startFromWakeWord()
         } else if (text.contains("stop") && Assistant.isBusy && Assistant.status.value.phase != Phase.SPEAKING) {
             Assistant.stop()
         }
