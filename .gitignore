@@ -1,0 +1,24 @@
+# --- Secrets: never commit these ---
+local.properties
+*.keystore
+*.jks
+secrets.properties
+.env
+
+# --- Build output ---
+.gradle/
+build/
+app/build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+
+# --- IDE ---
+.idea/
+*.iml
+.DS_Store
+
+# --- Vosk speech model (downloaded on the phone, not stored in git) ---
+app/src/main/assets/model/
