@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -95,59 +96,70 @@ private fun makeTraces(count: Int): List<Trace> {
  */
 @Composable
 fun HudBackground(accent: Color, modifier: Modifier = Modifier) {
-    val traces = remember { makeTraces(26) }
-    val particles = remember { List(45) { Triple(Random.nextFloat(), Random.nextFloat(), 0.3f + Random.nextFloat()) } }
+    val traces = remember { makeTraces(20) }
+    val particles = remember { List(36) { Triple(Random.nextFloat(), Random.nextFloat(), 0.3f + Random.nextFloat()) } }
     val t = rememberInfiniteTransition(label = "hud")
     val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "pulse")
     val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(20000, easing = LinearEasing)), label = "drift")
 
-    Canvas(modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        // Background glow behind the centre
-        drawRect(Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color(0xFF020409)), Offset(w / 2, h * 0.42f), maxOf(w, h) * 0.8f))
-
-        // Scrolling grid
-        val step = 34.dp.toPx()
-        val shift = drift * step
-        var x = -step + shift
-        while (x < w) { drawLine(accent.copy(alpha = 0.05f), Offset(x, 0f), Offset(x, h), 1f); x += step }
-        var y = -step + shift
-        while (y < h) { drawLine(accent.copy(alpha = 0.05f), Offset(0f, y), Offset(w, y), 1f); y += step }
-
-        // Circuit traces + travelling energy pulses
-        val pulseLen = 0.06f * maxOf(w, h)
-        val gap = 2.2f * maxOf(w, h)
-        for (tr in traces) {
-            val path = Path().apply {
-                moveTo(tr.points[0].x * w, tr.points[0].y * h)
-                for (pt in tr.points.drop(1)) lineTo(pt.x * w, pt.y * h)
+    Spacer(
+        modifier.fillMaxSize().drawWithCache {
+            // Built once per screen size (cheap frames): trace paths + grid spacing.
+            val w = size.width
+            val h = size.height
+            val paths = traces.map { tr ->
+                Path().apply {
+                    moveTo(tr.points[0].x * w, tr.points[0].y * h)
+                    for (pt in tr.points.drop(1)) lineTo(pt.x * w, pt.y * h)
+                }
             }
-            drawPath(path, accent.copy(alpha = 0.16f), style = Stroke(1.5f))
-            val phase = -(((pulse + tr.offset) % 1f) * (pulseLen + gap))
-            drawPath(
-                path, accent.copy(alpha = 0.85f),
-                style = Stroke(3f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(pulseLen, gap), phase)),
-            )
-            val end = tr.points.last()
-            drawCircle(accent.copy(alpha = 0.35f), 3.dp.toPx(), Offset(end.x * w, end.y * h))
-        }
+            val step = 34.dp.toPx()
+            val pulseLen = 0.06f * maxOf(w, h)
+            val gap = 2.2f * maxOf(w, h)
+            val dot = 3.dp.toPx()
+            val particleR = 1.6.dp.toPx()
+            val c = 22.dp.toPx()
+            val m = 10.dp.toPx()
+            val glow = Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color(0xFF020409)), Offset(w / 2, h * 0.42f), maxOf(w, h) * 0.8f)
+            val baseStroke = Stroke(1.5f)
 
-        // Floating particles drifting upwards
-        for ((px, py, speed) in particles) {
-            val yy = ((py - drift * speed * 3f) % 1f + 1f) % 1f
-            drawCircle(accent.copy(alpha = 0.25f * speed), 1.6.dp.toPx() * speed, Offset(px * w, yy * h))
-        }
+            onDrawBehind {
+                drawRect(glow)
+                // Scrolling grid
+                val shift = drift * step
+                var x = -step + shift
+                while (x < w) { drawLine(accent.copy(alpha = 0.05f), Offset(x, 0f), Offset(x, h), 1f); x += step }
+                var y = -step + shift
+                while (y < h) { drawLine(accent.copy(alpha = 0.05f), Offset(0f, y), Offset(w, y), 1f); y += step }
 
-        // Thin HUD frame corners
-        val c = 22.dp.toPx()
-        val m = 10.dp.toPx()
-        val col = accent.copy(alpha = 0.5f)
-        drawLine(col, Offset(m, m), Offset(m + c, m), 2f); drawLine(col, Offset(m, m), Offset(m, m + c), 2f)
-        drawLine(col, Offset(w - m, m), Offset(w - m - c, m), 2f); drawLine(col, Offset(w - m, m), Offset(w - m, m + c), 2f)
-        drawLine(col, Offset(m, h - m), Offset(m + c, h - m), 2f); drawLine(col, Offset(m, h - m), Offset(m, h - m - c), 2f)
-        drawLine(col, Offset(w - m, h - m), Offset(w - m - c, h - m), 2f); drawLine(col, Offset(w - m, h - m), Offset(w - m, h - m - c), 2f)
-    }
+                // Circuit traces + travelling energy pulses
+                for ((i, tr) in traces.withIndex()) {
+                    val path = paths[i]
+                    drawPath(path, accent.copy(alpha = 0.16f), style = baseStroke)
+                    val phase = -(((pulse + tr.offset) % 1f) * (pulseLen + gap))
+                    drawPath(
+                        path, accent.copy(alpha = 0.85f),
+                        style = Stroke(3f, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(pulseLen, gap), phase)),
+                    )
+                    val end = tr.points.last()
+                    drawCircle(accent.copy(alpha = 0.35f), dot, Offset(end.x * w, end.y * h))
+                }
+
+                // Floating particles drifting upwards
+                for ((px, py, speed) in particles) {
+                    val yy = ((py - drift * speed * 3f) % 1f + 1f) % 1f
+                    drawCircle(accent.copy(alpha = 0.25f * speed), particleR * speed, Offset(px * w, yy * h))
+                }
+
+                // Thin HUD frame corners
+                val col = accent.copy(alpha = 0.5f)
+                drawLine(col, Offset(m, m), Offset(m + c, m), 2f); drawLine(col, Offset(m, m), Offset(m, m + c), 2f)
+                drawLine(col, Offset(w - m, m), Offset(w - m - c, m), 2f); drawLine(col, Offset(w - m, m), Offset(w - m, m + c), 2f)
+                drawLine(col, Offset(m, h - m), Offset(m + c, h - m), 2f); drawLine(col, Offset(m, h - m), Offset(m, h - m - c), 2f)
+                drawLine(col, Offset(w - m, h - m), Offset(w - m - c, h - m), 2f); drawLine(col, Offset(w - m, h - m), Offset(w - m, h - m - c), 2f)
+            }
+        },
+    )
 }
 
 /**
