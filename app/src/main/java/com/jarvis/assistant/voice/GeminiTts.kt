@@ -16,8 +16,10 @@ class TtsAudio(val pcm: ByteArray, val sampleRate: Int)
 object GeminiTts {
 
     private fun requestBody(voice: String, style: String, text: String): JSONObject {
-        // The style goes before the text, telling the model HOW to speak.
-        val prompt = "${style.trim()}\n\nSay exactly this, nothing else:\n$text"
+        // The style is given as "director's notes" and the words as a "transcript".
+        // This format tells the voice model to follow the notes but speak ONLY the
+        // transcript (a plain "style + text" prompt made it read the style aloud).
+        val prompt = buildPrompt(style, text)
         return JSONObject()
             .put("contents", JSONArray().put(GeminiClient.content("user", prompt)))
             .put(
@@ -67,6 +69,17 @@ object GeminiTts {
         if (all.size() == 0) throw GeminiException("Gemini TTS returned no audio.")
         return TtsAudio(all.toByteArray(), rate)
     }
+
+    /** Builds the TTS prompt. Public so it can be unit-tested. */
+    fun buildPrompt(style: String, text: String): String = """
+Generate speech for the TRANSCRIPT only. The DIRECTOR'S NOTES describe how to speak; never read the notes aloud.
+
+### DIRECTOR'S NOTES
+${style.trim().ifBlank { "Natural, clear voice." }}
+
+#### TRANSCRIPT
+${text.trim()}
+""".trim()
 
     /** mimeType looks like "audio/L16;codec=pcm;rate=24000" */
     private fun parseRate(mime: String): Int =

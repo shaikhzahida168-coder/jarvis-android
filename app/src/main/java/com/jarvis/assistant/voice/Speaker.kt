@@ -32,13 +32,25 @@ class Speaker(context: Context, private val settings: AppSettings) {
             "Sorry sir, samajh nahi aaya.", "Ji sir, bataiye.",
         )
 
+        /** Change this to throw away all saved audio (e.g. after fixing the voice prompt). */
+        private const val CACHE_VERSION = "v2"
+
         /** Any reply this short is also saved, since short replies repeat a lot. */
         private const val CACHE_MAX_CHARS = 40
     }
 
     val phoneTts = PhoneTts(context)
     private val player = PcmPlayer()
-    private val cacheDir = File(context.filesDir, "tts_cache").apply { mkdirs() }
+    private val cacheDir = File(context.filesDir, "tts_cache").apply {
+        // Delete audio saved by older versions (it had the style instructions spoken in it).
+        val marker = File(this, ".version")
+        if (!marker.exists() || marker.readText() != CACHE_VERSION) {
+            deleteRecursively()
+            mkdirs()
+            runCatching { marker.writeText(CACHE_VERSION) }
+        }
+        mkdirs()
+    }
 
     /** Last reason Gemini voice failed (shown in Settings when testing). */
     var lastError: String? = null
@@ -184,7 +196,8 @@ class Speaker(context: Context, private val settings: AppSettings) {
 
     /** File name depends on text + voice + style + model, so changing the voice re-records. */
     private fun cacheFile(text: String): File {
-        val key = listOf(text.trim().lowercase(), settings.voiceName, settings.stylePrompt, settings.ttsModel)
+        // "v2": audio saved by older versions (which read the style aloud) is ignored.
+        val key = listOf(CACHE_VERSION, text.trim().lowercase(), settings.voiceName, settings.stylePrompt, settings.ttsModel)
             .joinToString("|")
         val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
             .joinToString("") { "%02x".format(it) }.take(32)

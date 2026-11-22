@@ -12,8 +12,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.4"
+        versionCode = 15
+        versionName = "1.0.5"
 
         // Only the processor types needed: real phones (arm64) + the test emulator (x86_64).
         // Keeps the APK smaller (the offline speech library has a big file per type).
