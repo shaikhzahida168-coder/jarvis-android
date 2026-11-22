@@ -43,14 +43,22 @@ class Speaker(context: Context, private val settings: AppSettings) {
     var lastFirstSoundMs: Long = 0
         private set
 
+    /**
+     * When Gemini's voice fails (slow/no internet), we skip it for 2 minutes and
+     * use the phone voice straight away, so you don't wait for timeouts every time.
+     */
+    @Volatile
+    private var skipGeminiUntil = 0L
+
     /** Speaks [text]. Never throws; falls back to the phone voice if needed. */
     suspend fun speak(text: String) {
         if (text.isBlank()) return
         val started = System.currentTimeMillis()
         lastFirstSoundMs = 0
         val ok = try {
+            val geminiResting = System.currentTimeMillis() < skipGeminiUntil
             // "Fast mode": phone voice for everything except saved phrases.
-            if (settings.replyVoice == AppSettings.REPLY_VOICE_PHONE && !isCached(text)) {
+            if ((settings.replyVoice == AppSettings.REPLY_VOICE_PHONE || geminiResting) && !isCached(text)) {
                 false
             } else {
                 speakWithGemini(text, started)
@@ -60,6 +68,7 @@ class Speaker(context: Context, private val settings: AppSettings) {
         } catch (e: Exception) {
             lastError = e.message
             Log.w(TAG, "Gemini voice failed, using phone voice: ${e.message}")
+            if (lastFirstSoundMs == 0L) skipGeminiUntil = System.currentTimeMillis() + 2 * 60_000
             false
         }
         if (!ok) {

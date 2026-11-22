@@ -49,7 +49,7 @@ object GeminiTts {
     ): TtsAudio {
         val all = java.io.ByteArrayOutputStream()
         var rate = 24_000
-        GeminiClient.stream(apiKey, model, requestBody(voice, style, text), readTimeoutMs = 25_000) { chunk ->
+        GeminiClient.stream(apiKey, model, requestBody(voice, style, text), readTimeoutMs = 8_000) { chunk ->
             var keepGoing = true
             val parts = chunk.optJSONArray("candidates")?.optJSONObject(0)
                 ?.optJSONObject("content")?.optJSONArray("parts")

@@ -27,7 +27,7 @@ object GeminiClient {
      * Calls models/{model}:generateContent with [body] and returns the JSON reply.
      * If the network fails, it automatically tries ONE more time on a fresh connection.
      */
-    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 30_000): JSONObject =
+    fun generate(apiKey: String, model: String, body: JSONObject, readTimeoutMs: Int = 25_000): JSONObject =
         withRetry { fresh ->
             val conn = open(apiKey, model, ":generateContent", body, readTimeoutMs, fresh)
             val text = try {

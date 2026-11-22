@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -187,11 +188,21 @@ object Assistant {
         // 2. Gemini for everything else.
         if (result == null) {
             source = "gemini"
+            // Show a live counter ("Thinking… 3s") so you can see Jarvis isn't stuck.
+            val ticker = scope.launch {
+                var s = 0
+                while (true) {
+                    delay(1000)
+                    s++
+                    setStatus(Phase.THINKING, "Thinking… ${s}s")
+                }
+            }
             result = try {
                 withContext(Dispatchers.IO) { brain.think(text) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ticker.cancel()
                 ChatLog.add(Who.SYSTEM, e.message ?: "Gemini error")
                 // 3. Gemini unreachable: try the offline rules.
                 source = "offline"
@@ -202,6 +213,8 @@ object Assistant {
                     setStatus(Phase.IDLE, e.message ?: "Error")
                     return false
                 }
+            } finally {
+                ticker.cancel()
             }
         }
         val r = result!!
