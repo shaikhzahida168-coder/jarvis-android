@@ -12,9 +12,8 @@ pip install -q vosk >/dev/null 2>&1 || { echo "::warning::no vosk python"; exit 
 
 for phrase in "hey jarvis" "jarvis" "stop" "hello how are you" "what is the weather"; do
   f="$(echo $phrase | tr ' ' '_').wav"
-  espeak-ng -v en-us -s 140 -w raw.wav "$phrase"
-  # 16 kHz mono 16-bit, like the phone microphone
-  ffmpeg -loglevel error -y -i raw.wav -ar 16000 -ac 1 -sample_fmt s16 "$f" 2>/dev/null || sox raw.wav -r 16000 -c 1 -b 16 "$f"
+  # Vosk resamples by itself, so espeak's own wav format is fine
+  espeak-ng -v en-us -s 140 -w "$f" "$phrase"
 done
 
 cat > check.py <<'PY'
@@ -24,7 +23,6 @@ SetLogLevel(0)
 model = Model("model")
 grammar = '["hey jarvis", "jarvis", "stop", "[unk]"]'
 for f in sorted(glob.glob("*.wav")):
-    if f == "raw.wav": continue
     wf = wave.open(f, "rb")
     rec = KaldiRecognizer(model, wf.getframerate(), grammar)
     while True:
