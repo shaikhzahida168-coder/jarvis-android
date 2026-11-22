@@ -38,7 +38,7 @@ import kotlin.random.Random
 /**
  * Siri-style floating orb. When Jarvis is working and you're in ANOTHER app
  * (e.g. after "Hey Jarvis"), a glowing energy orb appears near the bottom of the
- * screen with a caption of what you said / what Jarvis replies.
+ * screen, with a small card BELOW it showing the current question and Jarvis's answer.
  *  - pulses with your voice, spins while thinking, glows while speaking
  *  - tap it to stop Jarvis
  * Needs "Display over other apps" permission (Setup screen).
@@ -49,29 +49,32 @@ object OrbOverlay {
     private var windowManager: WindowManager? = null
     private var root: LinearLayout? = null
     private var orb: OrbView? = null
-    private var caption: TextView? = null
+    private var cardView: LinearLayout? = null
+    private var questionView: TextView? = null
+    private var answerView: TextView? = null
     private var hideJob: Job? = null
 
     /** Starts watching Jarvis. Call once from the Application. */
     fun init(context: Context) {
         val app = context.applicationContext
         scope.launch {
-            combine(Assistant.status, Assistant.caption, Assistant.micLevel) { s, c, l -> Triple(s, c, l) }
-                .collect { (status, text, level) ->
-                    val busy = status.phase != Phase.IDLE
+            combine(Assistant.status, Assistant.question, Assistant.answer, Assistant.micLevel) { s, q, a, l -> OrbState(s.phase, q, a, l) }
+                .collect { st ->
+                    val level = st.level
+                    val busy = st.phase != Phase.IDLE
                     if (busy && !MainActivity.isVisible && Settings.canDrawOverlays(app)) {
                         hideJob?.cancel()
                         show(app)
-                        orb?.phase = status.phase
+                        orb?.phase = st.phase
                         orb?.level = level
-                        caption?.text = text
-                        caption?.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
+                        showCard(st.question, st.answer)
                     } else if (root != null) {
                         // Linger a moment so you can read Jarvis's last reply.
                         if (hideJob?.isActive != true) {
                             orb?.phase = Phase.IDLE
                             hideJob = scope.launch {
-                                delay(if (MainActivity.isVisible) 0 else 1500)
+                                // Keep the last answer on screen a few seconds so you can read it.
+                                delay(if (MainActivity.isVisible) 0 else 3500)
                                 hide()
                             }
                         }
@@ -87,30 +90,41 @@ object OrbOverlay {
         val density = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
-        val text = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            maxLines = 3
+        val q = TextView(context).apply {
+            setTextColor(Color.argb(230, 255, 255, 255))
+            textSize = 14f
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            gravity = Gravity.CENTER
+        }
+        val ans = TextView(context).apply {
+            setTextColor(Color.rgb(255, 176, 64))
+            textSize = 15f
+            maxLines = 4
+            ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.DEFAULT_BOLD
+        }
+        // Card BELOW the orb: current question + current answer
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
             background = GradientDrawable().apply {
                 cornerRadius = dp(18).toFloat()
-                setColor(Color.argb(215, 18, 10, 4))
+                setColor(Color.argb(220, 18, 10, 4))
                 setStroke(dp(1), Color.argb(160, 255, 140, 30))
             }
+            addView(q)
+            addView(ans, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
             visibility = View.GONE
         }
         val orbView = OrbView(context)
         val layout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(text, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
-                marginStart = dp(24); marginEnd = dp(24)
-            })
             addView(orbView, LinearLayout.LayoutParams(dp(120), dp(120)))
+            addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+                marginStart = dp(20); marginEnd = dp(20)
+            })
         }
         orbView.setOnClickListener { Assistant.stop() } // tap = stop instantly
 
@@ -123,7 +137,7 @@ object OrbOverlay {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = dp(70) // slightly above the bottom of the screen
+            y = dp(40) // slightly above the bottom of the screen
         }
         try {
             wm.addView(layout, params)
@@ -136,18 +150,33 @@ object OrbOverlay {
         windowManager = wm
         root = layout
         orb = orbView
-        caption = text
+        cardView = card
+        questionView = q
+        answerView = ans
+    }
+
+    /** Fills the card under the orb: "You: …" and "Jarvis: …". */
+    private fun showCard(question: String, answer: String) {
+        val card = cardView ?: return
+        questionView?.text = if (question.isBlank()) "" else "You: $question"
+        questionView?.visibility = if (question.isBlank()) View.GONE else View.VISIBLE
+        answerView?.text = if (answer.isBlank()) "" else "Jarvis: $answer"
+        answerView?.visibility = if (answer.isBlank()) View.GONE else View.VISIBLE
+        card.visibility = if (question.isBlank() && answer.isBlank()) View.GONE else View.VISIBLE
     }
 
     private fun hide() {
         val layout = root ?: return
         val wm = windowManager
-        root = null; orb = null; caption = null
+        root = null; orb = null; cardView = null; questionView = null; answerView = null
         layout.animate().alpha(0f).scaleX(0.6f).scaleY(0.6f).setDuration(180).withEndAction {
             runCatching { wm?.removeView(layout) }
         }.start()
     }
 }
+
+/** Everything the orb shows at one moment. */
+private data class OrbState(val phase: Phase, val question: String, val answer: String, val level: Float)
 
 /** The animated energy orb (orange/gold, like the Jarvis HUD pictures). */
 private class OrbView(context: Context) : View(context) {

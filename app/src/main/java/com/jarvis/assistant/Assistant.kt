@@ -68,6 +68,12 @@ object Assistant {
     private val _caption = MutableStateFlow("")
     val caption: StateFlow<String> = _caption
 
+    /** The current question (what you're saying / said) and Jarvis's current answer, for the orb card. */
+    private val _question = MutableStateFlow("")
+    val question: StateFlow<String> = _question
+    private val _answer = MutableStateFlow("")
+    val answer: StateFlow<String> = _answer
+
     /** Mic loudness 0..1 for the pulsing animation. */
     private val _micLevel = MutableStateFlow(0f)
     val micLevel: StateFlow<Float> = _micLevel
@@ -90,6 +96,8 @@ object Assistant {
             onPartial = {
                 _status.value = Status(Phase.LISTENING, "“$it”")
                 _caption.value = it
+                _question.value = it
+                _answer.value = ""
             }
         }
         agent = ScreenAgent(
@@ -156,6 +164,8 @@ object Assistant {
         try {
             speaker.stop()
             _caption.value = ""
+            _question.value = ""
+            _answer.value = ""
             if (greet) {
                 setStatus(Phase.SPEAKING, "Ji sir?")
                 speaker.speak(Speaker.GREETING)
@@ -175,6 +185,8 @@ object Assistant {
                 text = TextFixer.pickBest(alternatives)
                 ChatLog.add(Who.USER, text, if (!text.equals(heard, ignoreCase = true)) "heard: $heard" else null)
                 _caption.value = text
+                _question.value = text
+                _answer.value = ""
                 if (Safety.isStopCommand(text)) {
                     speakNow(Lang.pick(Lang.detect(text), "Ji sir.", "Okay."))
                     break
@@ -290,6 +302,7 @@ object Assistant {
     private suspend fun speakNow(text: String) {
         if (text.isBlank()) return
         _caption.value = text
+        _answer.value = text
         val prev = _status.value.phase
         setStatus(Phase.SPEAKING, "Speaking…")
         speaker.speak(text)
