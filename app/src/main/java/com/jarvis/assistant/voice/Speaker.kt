@@ -2,6 +2,7 @@ package com.jarvis.assistant.voice
 
 import android.content.Context
 import android.util.Log
+import com.jarvis.assistant.brain.GeminiClient
 import com.jarvis.assistant.brain.GeminiException
 import com.jarvis.assistant.data.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -158,16 +159,19 @@ class Speaker(context: Context, private val settings: AppSettings) {
      */
     private fun streamWithFallback(text: String, onAudio: (ByteArray, Int) -> Boolean): TtsAudio {
         var last: GeminiException? = null
-        for (model in settings.ttsModels()) {
+        for (model in GeminiClient.orderByHealth(settings.ttsModels())) {
             var gotAudio = false
             try {
-                return GeminiTts.stream(settings.apiKey, model, settings.voiceName, settings.stylePrompt, text) { pcm, rate ->
+                val audio = GeminiTts.stream(settings.apiKey, model, settings.voiceName, settings.stylePrompt, text) { pcm, rate ->
                     gotAudio = true
                     onAudio(pcm, rate)
                 }
+                GeminiClient.markHealthy(model)
+                return audio
             } catch (e: GeminiException) {
                 last = e
                 if (gotAudio || !e.tryAnotherModel) throw e
+                GeminiClient.markBusy(model)
                 Log.w(TAG, "$model busy (${e.message}), trying next voice model")
             }
         }

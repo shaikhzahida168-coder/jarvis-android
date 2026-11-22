@@ -152,24 +152,47 @@ object GeminiClient {
         else -> "Network problem while $stage: ${e.message ?: e.javaClass.simpleName}"
     }
 
+    // ---------------- busy-model memory ----------------
+    // When a model is overloaded we remember it for a while and skip it, so the
+    // NEXT command goes straight to a model that works (fast) instead of waiting again.
+    private const val BUSY_MEMORY_MS = 10 * 60_000L
+    private val busyUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun markBusy(model: String) { busyUntil[model] = System.currentTimeMillis() + BUSY_MEMORY_MS }
+    fun markHealthy(model: String) { busyUntil.remove(model) }
+
+    /** [models] in order, but models that were busy recently go to the end. */
+    fun orderByHealth(models: List<String>): List<String> {
+        val now = System.currentTimeMillis()
+        val clean = models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val (resting, ok) = clean.partition { (busyUntil[it] ?: 0L) > now }
+        return ok + resting
+    }
+
+    /** Short wait for models that have a backup after them; the last one gets longer. */
+    fun timeoutFor(index: Int, count: Int) = if (index < count - 1) 8_000 else 25_000
+
     /**
      * Tries each model in [models] in order. If one is busy/overloaded (503, 429,
-     * timeout...), it moves on to the next. [body] builds the request for a model.
-     * Returns the reply and the model that answered.
+     * no answer within 8 s...), it moves on to the next and remembers that it was busy.
+     * [body] builds the request for a model. Returns the reply and the model that answered.
      */
     fun generateWithFallback(
         apiKey: String,
         models: List<String>,
-        readTimeoutMs: Int = 25_000,
         body: (model: String) -> JSONObject,
     ): Pair<JSONObject, String> {
         var last: GeminiException? = null
-        for (m in models.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+        val ordered = orderByHealth(models)
+        for ((i, m) in ordered.withIndex()) {
             try {
-                return generate(apiKey, m, body(m), readTimeoutMs) to m
+                val reply = generate(apiKey, m, body(m), timeoutFor(i, ordered.size))
+                markHealthy(m)
+                return reply to m
             } catch (e: GeminiException) {
                 last = e
                 if (!e.tryAnotherModel) throw e
+                markBusy(m)
                 android.util.Log.w("JarvisGemini", "$m busy (${e.message}), trying next model")
             }
         }
