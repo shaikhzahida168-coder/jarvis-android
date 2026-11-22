@@ -1,0 +1,133 @@
+package com.jarvis.assistant.voice
+
+import android.content.Context
+import android.util.Log
+import com.jarvis.assistant.data.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Jarvis's mouth. Order of preference:
+ *   1. Saved audio on the phone (instant, for short common phrases)
+ *   2. Gemini TTS (the nice JARVIS-style male voice)
+ *   3. Android TextToSpeech (works offline, robotic but reliable)
+ */
+class Speaker(context: Context, private val settings: AppSettings) {
+
+    companion object {
+        private const val TAG = "JarvisSpeaker"
+
+        /** Phrases prepared in advance so they play instantly. */
+        val COMMON_PHRASES = listOf(
+            "Ji sir.", "Ho gaya.", "Done.", "Opening…", "Ek second, sir.",
+            "Sorry sir, samajh nahi aaya.", "Ji sir, bataiye.",
+        )
+
+        /** Any reply this short is also saved, since short replies repeat a lot. */
+        private const val CACHE_MAX_CHARS = 40
+    }
+
+    val phoneTts = PhoneTts(context)
+    private val player = PcmPlayer()
+    private val cacheDir = File(context.filesDir, "tts_cache").apply { mkdirs() }
+
+    /** Last reason Gemini voice failed (shown in Settings when testing). */
+    var lastError: String? = null
+        private set
+
+    /** Speaks [text]. Never throws; falls back to the phone voice if needed. */
+    suspend fun speak(text: String) {
+        if (text.isBlank()) return
+        val ok = try {
+            speakWithGemini(text)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e.message
+            Log.w(TAG, "Gemini voice failed, using phone voice: ${e.message}")
+            false
+        }
+        if (!ok) speakWithPhone(text)
+    }
+
+    /** Uses only the Android voice (also used by the "Test phone voice" button). */
+    suspend fun speakWithPhone(text: String) = phoneTts.speak(text, settings.phoneVoice)
+
+    /**
+     * Plays from cache, or downloads from Gemini. Returns false (without throwing)
+     * only if there's no API key; throws on network/API errors.
+     */
+    suspend fun speakWithGemini(text: String): Boolean {
+        if (settings.apiKey.isBlank()) {
+            lastError = "No API key"
+            return false
+        }
+        val audio = loadOrFetch(text)
+        player.play(audio.pcm, audio.sampleRate)
+        lastError = null
+        return true
+    }
+
+    /** Downloads and saves all COMMON_PHRASES. Returns how many are ready. */
+    suspend fun prepareCommonPhrases(): Int {
+        var count = 0
+        for (p in COMMON_PHRASES) {
+            if (runCatching { loadOrFetch(p, forceCache = true) }.isSuccess) count++
+        }
+        return count
+    }
+
+    fun stop() {
+        player.stop()
+        phoneTts.stop()
+    }
+
+    // ---------- cache helpers ----------
+
+    private suspend fun loadOrFetch(text: String, forceCache: Boolean = false): TtsAudio =
+        withContext(Dispatchers.IO) {
+            val file = cacheFile(text)
+            readCache(file)?.let { return@withContext it }
+            val audio = GeminiTts.synthesize(
+                settings.apiKey, settings.ttsModel, settings.voiceName, settings.stylePrompt, text,
+            )
+            if (forceCache || text.length <= CACHE_MAX_CHARS) writeCache(file, audio)
+            audio
+        }
+
+    /** File name depends on text + voice + style + model, so changing the voice re-records. */
+    private fun cacheFile(text: String): File {
+        val key = listOf(text.trim().lowercase(), settings.voiceName, settings.stylePrompt, settings.ttsModel)
+            .joinToString("|")
+        val hash = MessageDigest.getInstance("SHA-256").digest(key.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
+        return File(cacheDir, "$hash.pcm")
+    }
+
+    // File format: 4-byte sample rate, then the raw PCM bytes.
+    private fun readCache(file: File): TtsAudio? = runCatching {
+        if (!file.exists()) return null
+        DataInputStream(file.inputStream().buffered()).use { input ->
+            val rate = input.readInt()
+            TtsAudio(input.readBytes(), rate)
+        }
+    }.getOrNull()
+
+    private fun writeCache(file: File, audio: TtsAudio) {
+        runCatching {
+            DataOutputStream(file.outputStream().buffered()).use { out ->
+                out.writeInt(audio.sampleRate)
+                out.write(audio.pcm)
+            }
+        }
+    }
+
+    /** Deletes saved audio (e.g. after changing the voice). */
+    fun clearCache() {
+        cacheDir.listFiles()?.forEach { it.delete() }
+    }
+}

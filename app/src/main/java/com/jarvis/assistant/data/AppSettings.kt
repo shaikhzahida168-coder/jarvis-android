@@ -1,0 +1,70 @@
+package com.jarvis.assistant.data
+
+import android.content.Context
+
+/**
+ * All user settings, saved privately on the phone (SharedPreferences).
+ * Nothing here is ever uploaded to GitHub. allowBackup=false in the
+ * manifest also keeps your API key out of cloud backups.
+ */
+class AppSettings(context: Context) {
+
+    private val prefs = context.getSharedPreferences("jarvis_settings", Context.MODE_PRIVATE)
+
+    companion object {
+        // Defaults. You can change all of these in the Settings screen.
+        const val DEFAULT_THINK_MODEL = "gemini-3.8-flash"
+        const val DEFAULT_TTS_MODEL = "gemini-3.8-flash-tts"
+        const val DEFAULT_VOICE = "Charon"
+        const val DEFAULT_STYLE =
+            "Speak as a calm, confident, polite AI butler with a slight Indian accent. " +
+                "Slightly deep, clear, not too fast. Pronounce Hinglish naturally."
+
+        /** Male Gemini voices offered in the dropdown. */
+        val MALE_VOICES = listOf("Charon", "Fenrir", "Orus", "Puck", "Iapetus", "Enceladus")
+
+        const val LANG_EN_IN = "en-IN"
+        const val LANG_HI_IN = "hi-IN"
+
+        /** Empty string = let Jarvis auto-pick a male Indian phone voice. */
+        const val PHONE_VOICE_AUTO = ""
+    }
+
+    // Small helpers so each setting below is one line.
+    private fun str(key: String, def: String) = prefs.getString(key, def) ?: def
+    private fun put(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
+    var apiKey: String
+        get() = str("api_key", "")
+        set(v) = put("api_key", v.trim())
+
+    var thinkModel: String
+        get() = str("think_model", DEFAULT_THINK_MODEL).ifBlank { DEFAULT_THINK_MODEL }
+        set(v) = put("think_model", v.trim())
+
+    var ttsModel: String
+        get() = str("tts_model", DEFAULT_TTS_MODEL).ifBlank { DEFAULT_TTS_MODEL }
+        set(v) = put("tts_model", v.trim())
+
+    var voiceName: String
+        get() = str("voice", DEFAULT_VOICE)
+        set(v) = put("voice", v)
+
+    var stylePrompt: String
+        get() = str("style", DEFAULT_STYLE).ifBlank { DEFAULT_STYLE }
+        set(v) = put("style", v)
+
+    /** Speech recognition language: en-IN (default) or hi-IN. */
+    var speechLang: String
+        get() = str("speech_lang", LANG_EN_IN)
+        set(v) = put("speech_lang", v)
+
+    /** Name of the Android TextToSpeech voice used as offline fallback. */
+    var phoneVoice: String
+        get() = str("phone_voice", PHONE_VOICE_AUTO)
+        set(v) = put("phone_voice", v)
+
+    var bubbleEnabled: Boolean
+        get() = prefs.getBoolean("bubble", false)
+        set(v) = prefs.edit().putBoolean("bubble", v).apply()
+}
