@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         when (intent.getStringExtra(EXTRA_SCREEN)) {
             "settings" -> screen = Screen.SETTINGS
             "setup" -> screen = Screen.SETUP
+            "home" -> screen = Screen.HOME
         }
         intent.removeExtra(EXTRA_SCREEN)
 

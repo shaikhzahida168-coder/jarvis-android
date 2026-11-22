@@ -114,6 +114,7 @@ class WakeWordService : Service(), RecognitionListener {
                     recognizer = Recognizer(m, 16000f, grammar)
                 }.onFailure { Log.e(TAG, "Model load failed", it) }.isSuccess
             }
+            Log.i(TAG, "wake word model loaded: $loaded")
             if (!loaded) {
                 stopSelf()
                 return@launch
