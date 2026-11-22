@@ -52,7 +52,7 @@ object Safety {
     // Button/label words that mean a risky action. Tapping these always needs a "yes".
     private val SENSITIVE_WORDS = listOf(
         "send", "call", "voice call", "video call", "delete", "remove", "uninstall", "erase", "clear all",
-        "pay", "buy", "purchase", "order", "place order", "checkout", "check out", "transfer", "subscribe",
+        "pay", "buy", "purchase", "order", "place order", "checkout", "check out", "transfer",
         "confirm", "book now", "proceed to pay", "post", "share", "forward", "reset", "format", "unfriend",
         "block", "report", "bhejo", "hatao", "mitao", "bhugtan",
     )

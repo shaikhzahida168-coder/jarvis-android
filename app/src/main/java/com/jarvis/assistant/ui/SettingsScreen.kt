@@ -53,7 +53,10 @@ import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.service.BubbleService
 import com.jarvis.assistant.wake.VoskModel
 import com.jarvis.assistant.wake.WakeWordService
-import com.jarvis.assistant.brain.GeminiClient
+import com.jarvis.assistant.brain.GroqClient
+import com.jarvis.assistant.data.Memory
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableFloatStateOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,18 +71,18 @@ fun SettingsScreen(onBack: () -> Unit) {
     val speaker = Assistant.speaker
     val scope = rememberCoroutineScope()
 
-    // Local copies so the text fields update as you type; each change is also saved.
-    var apiKey by remember { mutableStateOf(s.apiKey) }
+    // Local copies so the fields update as you type; each change is also saved.
+    var groqKey by remember { mutableStateOf(s.groqKey) }
     var showKey by remember { mutableStateOf(false) }
-    var thinkModel by remember { mutableStateOf(s.thinkModel) }
-    var ttsModel by remember { mutableStateOf(s.ttsModel) }
-    var voice by remember { mutableStateOf(s.voiceName) }
-    var style by remember { mutableStateOf(s.stylePrompt) }
+    var brainModel by remember { mutableStateOf(s.brainModel) }
+    var agentModel by remember { mutableStateOf(s.agentModel) }
+    var showAdvanced by remember { mutableStateOf(false) }
     var lang by remember { mutableStateOf(s.speechLang) }
     var phoneVoice by remember { mutableStateOf(s.phoneVoice) }
-    var replyVoice by remember { mutableStateOf(s.replyVoice) }
+    var rate by remember { mutableFloatStateOf(s.speechRate) }
+    var pitch by remember { mutableFloatStateOf(s.speechPitch) }
     var bubble by remember { mutableStateOf(s.bubbleEnabled && Settings.canDrawOverlays(context)) }
-    var voiceMsg by remember { mutableStateOf("") }
+    var pingMsg by remember { mutableStateOf("") }
 
     val phoneVoices by speaker.phoneTts.voices.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { speaker.phoneTts.awaitReady() }
@@ -100,12 +103,13 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = JarvisCyan)
         }
 
-        // ---------------- Gemini ----------------
-        Section("Gemini")
+        // ---------------- AI brain ----------------
+        Section("AI brain (Groq – super fast)")
+        Hint("Phone commands (open apps, call, torch, alarms…) work instantly without this. The key is for questions and conversation.")
         OutlinedTextField(
-            value = apiKey,
-            onValueChange = { apiKey = it; s.apiKey = it },
-            label = { Text("Gemini API key") },
+            value = groqKey,
+            onValueChange = { groqKey = it; s.groqKey = it },
+            label = { Text("Groq API key") },
             singleLine = true,
             visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
@@ -114,25 +118,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
         TextButton(onClick = {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey")))
-        }) { Text("Get a free key at aistudio.google.com/apikey") }
-
-        OutlinedTextField(
-            value = thinkModel,
-            onValueChange = { thinkModel = it; s.thinkModel = it },
-            label = { Text("Thinking model") },
-            supportingText = { Text("Default: ${AppSettings.DEFAULT_THINK_MODEL}. If busy, Jarvis uses: ${AppSettings.BACKUP_THINK_MODELS.joinToString()}") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        var pingMsg by remember { mutableStateOf("") }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys")))
+        }) { Text("Get a free key at console.groq.com/keys") }
         OutlinedButton(onClick = {
-            pingMsg = "Testing ${s.thinkModel}…"
+            pingMsg = "Testing…"
             scope.launch {
                 pingMsg = try {
-                    val (ms, model) = withContext(Dispatchers.IO) { GeminiClient.ping(s.apiKey, s.thinkModels()) }
-                    "✓ Gemini answered in ${ms / 1000.0} s" +
-                        if (model != s.thinkModel) " using backup model $model (${s.thinkModel} is busy right now)" else ""
+                    val (ms, model) = withContext(Dispatchers.IO) { GroqClient.ping(s.groqKey, s.brainModels()) }
+                    "✓ AI answered in ${ms / 1000.0} s ($model)"
                 } catch (e: Exception) {
                     "✗ ${e.message}"
                 }
@@ -140,69 +133,48 @@ fun SettingsScreen(onBack: () -> Unit) {
         }) { Text("Test connection") }
         if (pingMsg.isNotEmpty()) Text(pingMsg, color = Color.LightGray, fontSize = 13.sp)
 
-        OutlinedTextField(
-            value = ttsModel,
-            onValueChange = { ttsModel = it; s.ttsModel = it },
-            label = { Text("Voice (TTS) model") },
-            supportingText = { Text("Default: ${AppSettings.DEFAULT_TTS_MODEL}. If busy: ${AppSettings.BACKUP_TTS_MODELS.joinToString()}, then phone voice") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        // ---------------- Jarvis voice ----------------
-        Section("Jarvis voice (Gemini)")
-        Text("Speak replies with:", color = Color.White)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = replyVoice == AppSettings.REPLY_VOICE_GEMINI,
-                onClick = { replyVoice = AppSettings.REPLY_VOICE_GEMINI; s.replyVoice = replyVoice },
-                label = { Text("Jarvis voice (best)") },
+        TextButton(onClick = { showAdvanced = !showAdvanced }) {
+            Text(if (showAdvanced) "Hide advanced ▴" else "Advanced (AI models) ▾")
+        }
+        if (showAdvanced) {
+            OutlinedTextField(
+                value = brainModel,
+                onValueChange = { brainModel = it; s.brainModel = it },
+                label = { Text("Conversation model") },
+                supportingText = { Text("Default: ${AppSettings.DEFAULT_BRAIN_MODEL}") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
-            FilterChip(
-                selected = replyVoice == AppSettings.REPLY_VOICE_PHONE,
-                onClick = { replyVoice = AppSettings.REPLY_VOICE_PHONE; s.replyVoice = replyVoice },
-                label = { Text("Phone voice (instant)") },
+            OutlinedTextField(
+                value = agentModel,
+                onValueChange = { agentModel = it; s.agentModel = it },
+                label = { Text("Screen-control model") },
+                supportingText = { Text("Default: ${AppSettings.DEFAULT_AGENT_MODEL}. Backups: ${AppSettings.BACKUP_MODELS.joinToString()}") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
-        Hint("Jarvis voice now streams, so it starts talking sooner. Saved quick phrases always use the Jarvis voice.")
+
+        // ---------------- Voice ----------------
+        Section("Jarvis voice")
+        val autoName = speaker.phoneTts.autoPickMale()?.name ?: "none found"
         SimpleDropdown(
             label = "Voice",
-            options = AppSettings.MALE_VOICES.map { it to it },
-            selected = voice,
-            onSelect = { voice = it; s.voiceName = it },
+            options = listOf(AppSettings.PHONE_VOICE_AUTO to "Auto: male India ($autoName)") +
+                phoneVoices.map { v ->
+                    v.name to v.name + (if (v.isNetworkConnectionRequired) " (online)" else "")
+                },
+            selected = phoneVoice,
+            onSelect = { phoneVoice = it; s.phoneVoice = it },
         )
-        OutlinedTextField(
-            value = style,
-            onValueChange = { style = it; s.stylePrompt = it },
-            label = { Text("Speaking style") },
-            minLines = 3,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                voiceMsg = "Testing ${s.voiceName}…"
-                scope.launch {
-                    voiceMsg = try {
-                        if (speaker.speakWithGemini("Ji sir, main Jarvis hoon. How can I help you today?")) {
-                            "✓ Gemini voice works"
-                        } else {
-                            "Add your API key first"
-                        }
-                    } catch (e: Exception) {
-                        "✗ ${e.message}"
-                    }
-                }
-            }) { Text("Test voice") }
-            OutlinedButton(onClick = {
-                voiceMsg = "Preparing quick phrases…"
-                scope.launch {
-                    val n = speaker.prepareCommonPhrases()
-                    voiceMsg = "$n of ${com.jarvis.assistant.voice.Speaker.COMMON_PHRASES.size} quick phrases ready" +
-                        (speaker.lastError?.let { if (n == 0) " ($it)" else "" } ?: "")
-                }
-            }) { Text("Prepare quick phrases") }
-        }
-        if (voiceMsg.isNotEmpty()) Text(voiceMsg, color = Color.LightGray, fontSize = 13.sp)
+        Text("Speed: ${"%.2f".format(rate)}", color = Color.White, fontSize = 14.sp)
+        Slider(value = rate, onValueChange = { rate = it; s.speechRate = it }, valueRange = 0.7f..1.5f)
+        Text("Depth (lower = deeper): ${"%.2f".format(pitch)}", color = Color.White, fontSize = 14.sp)
+        Slider(value = pitch, onValueChange = { pitch = it; s.speechPitch = it }, valueRange = 0.6f..1.2f)
+        OutlinedButton(onClick = {
+            scope.launch { speaker.speak("Ji sir, main Jarvis hoon. All systems are online. How can I help you?") }
+        }) { Text("Test voice") }
+        Hint("Tip: try each en-in / hi-in voice in the list and keep the deepest one. If the list is empty, install \"Speech Services by Google\" and download English (India) voices in its settings.")
 
         // ---------------- Listening ----------------
         Section("Listening language")
@@ -218,26 +190,19 @@ fun SettingsScreen(onBack: () -> Unit) {
                 label = { Text("Hindi (hi-IN)") },
             )
         }
-        Hint("If nothing is heard, Jarvis automatically tries once more in the other language.")
 
-        // ---------------- Fallback voice ----------------
-        Section("Backup voice (offline)")
-        Hint("Used when there's no internet or Gemini fails.")
-        val autoName = speaker.phoneTts.autoPickMale()?.name ?: "none found"
-        SimpleDropdown(
-            label = "Phone voice",
-            options = listOf(AppSettings.PHONE_VOICE_AUTO to "Auto: male India ($autoName)") +
-                phoneVoices.map { v ->
-                    v.name to v.name + (if (v.isNetworkConnectionRequired) " (online)" else "")
-                },
-            selected = phoneVoice,
-            onSelect = { phoneVoice = it; s.phoneVoice = it },
-        )
-        OutlinedButton(onClick = {
-            scope.launch { speaker.speakWithPhone("Ji sir, yeh meri backup awaaz hai. This is my backup voice.") }
-        }) { Text("Test backup voice") }
-        if (phoneVoices.isEmpty()) {
-            Hint("No India voices found. Install \"Speech Services by Google\" from Play Store, then in its settings download English (India) and Hindi voices.")
+        // ---------------- Memory ----------------
+        Section("Jarvis memory")
+        Hint("Say \"yaad rakhna ki ...\" / \"remember that ...\", or just tell Jarvis about yourself. Saved only on this phone.")
+        if (Memory.facts.isEmpty()) Hint("Nothing remembered yet.")
+        Memory.facts.toList().forEach { fact ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("• $fact", Modifier.weight(1f), color = Color.White, fontSize = 14.sp)
+                TextButton(onClick = { Memory.remove(fact) }) { Text("Forget") }
+            }
+        }
+        if (Memory.facts.isNotEmpty()) {
+            OutlinedButton(onClick = { Memory.clear() }) { Text("Forget everything") }
         }
 
         // ---------------- Bubble ----------------
@@ -282,8 +247,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                     scope.launch {
                         // Downloads the offline model the first time (~40 MB), then starts.
                         if (VoskModel.ensure(context)) WakeWordService.start(context)
-                        // Save "Ji sir, bataiye." etc. in the Jarvis voice so the greeting is instant.
-                        if (s.apiKey.isNotBlank()) speaker.prepareCommonPhrases()
                     }
                 } else {
                     WakeWordService.stop(context)
@@ -295,7 +258,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Switch(checked = saver, onCheckedChange = { saver = it; s.wakeBatterySaver = it })
         }
         if (modelStatus.isNotEmpty()) Hint(modelStatus)
-        Hint("Works offline over any app. Say \"Hey Jarvis\" → Jarvis answers \"Ji sir, bataiye\" → say your command. Starts again after reboot.")
+        Hint("Works offline over any app. Say \"Hey Jarvis\" → Jarvis answers \"Ji sir?\" → say your command. Starts again after reboot.")
 
         Spacer(Modifier.height(40.dp))
     }

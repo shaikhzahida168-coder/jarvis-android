@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 import com.jarvis.assistant.brain.BrainResult
 import com.jarvis.assistant.brain.Lang
+import com.jarvis.assistant.data.Memory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -40,7 +41,7 @@ data class Outcome(
 )
 
 /**
- * Turns Gemini's intent into a real phone action (Phase 3).
+ * Turns the understood intent into a real phone action (Phase 3).
  * [confirm] speaks a question and returns true only if you say yes.
  */
 class ActionExecutor(private val context: Context) {
@@ -155,7 +156,7 @@ class ActionExecutor(private val context: Context) {
                     start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q))))
                 if (!opened) return Outcome(say("YouTube nahi khul paya.", "I couldn't open YouTube."))
                 // With Accessibility on, Jarvis also taps the first video.
-                if (JarvisAccessibilityService.isRunning()) {
+                if (p.optBoolean("play", true) && JarvisAccessibilityService.isRunning()) {
                     Outcome(reply.ifBlank { say("YouTube pe $q chala raha hoon.", "Playing $q on YouTube.") },
                         screenGoal = "YouTube search results for \"$q\" are open (or opening). Tap the first real video result " +
                             "(not an ad, not Shorts) so it starts playing, then finish with done.")
@@ -170,6 +171,32 @@ class ActionExecutor(private val context: Context) {
                     start(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
                 Outcome(if (ok) reply.ifBlank { say("$q search kar raha hoon.", "Searching for $q.") } else say("Search nahi khul paya.", "Couldn't open search."))
             }
+
+            "navigate" -> {
+                val place = p.optString("place")
+                if (place.isBlank()) return Outcome(say("Kahan jaana hai?", "Where to?"), followUp = true)
+                val ok = start(Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=" + Uri.encode(place)))) ||
+                    start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(place))))
+                Outcome(if (ok) reply.ifBlank { say("$place ka rasta dikha raha hoon.", "Navigating to $place.") } else say("Maps nahi khul paya.", "Couldn't open Maps."))
+            }
+
+            "app_search" -> appSearch(p.optString("app"), p.optString("query"), lang, reply)
+
+            "remember" -> {
+                val fact = p.optString("fact")
+                if (fact.isNotBlank()) Memory.add(fact)
+                Outcome(reply.ifBlank { say("Yaad rakh liya, sir.", "Noted, sir.") })
+            }
+
+            "recall" -> {
+                val facts = Memory.facts.toList()
+                Outcome(
+                    if (facts.isEmpty()) say("Abhi mujhe aapke baare mein kuch yaad nahi hai. Boliye 'yaad rakhna ki...'", "I don't have anything saved yet. Say 'remember that...'.")
+                    else say("Mujhe yaad hai: ", "I remember: ") + facts.takeLast(5).joinToString(". "),
+                )
+            }
+
+            "stop" -> Outcome("")
 
             "tell_time" -> {
                 val time = SimpleDateFormat("h:mm a", Locale.ENGLISH).format(Date())
@@ -206,6 +233,37 @@ class ActionExecutor(private val context: Context) {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    /** Search inside an app: direct links where possible, otherwise the screen agent types it. */
+    private fun appSearch(appName: String, query: String, lang: String, reply: String): Outcome {
+        fun say(h: String, e: String) = Lang.pick(lang, h, e)
+        if (query.isBlank()) return openApp(appName, lang, reply)
+        val a = appName.lowercase()
+        val q = Uri.encode(query)
+        val direct: Intent? = when {
+            a.contains("play store") || a.contains("playstore") -> Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=$q"))
+            a.contains("spotify") -> Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:$query"))
+            a.contains("map") -> Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q"))
+            a.contains("amazon") -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.amazon.in/s?k=$q"))
+            a.contains("flipkart") -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.flipkart.com/search?q=$q"))
+            a.contains("google") || a.contains("chrome") -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$q"))
+            else -> null
+        }
+        if (direct != null && start(direct)) return Outcome(reply.ifBlank { say("$query search kar diya.", "Searched for $query.") })
+
+        val app = apps.find(appName) ?: return Outcome(say("$appName naam ka app nahi mila.", "I couldn't find an app called $appName."))
+        if (Safety.isBlockedApp(app.packageName, app.label)) return Outcome(Safety.bankingRefusal(lang))
+        if (!apps.launch(app)) return Outcome(say("${app.label} nahi khul paya.", "Couldn't open ${app.label}."))
+        return if (JarvisAccessibilityService.isRunning()) {
+            Outcome(
+                reply.ifBlank { say("${app.label} mein $query search kar raha hoon.", "Searching ${app.label} for $query.") },
+                screenGoal = "${app.label} is open. Open its search (tap the search icon/tab or search bar), type \"$query\" " +
+                    "and submit the search so results show. Then finish with done.",
+            )
+        } else {
+            Outcome(say("${app.label} khol diya. Search ke liye Accessibility on kijiye.", "Opened ${app.label}. Turn on Accessibility so I can search inside apps."))
+        }
+    }
 
     private fun openApp(name: String, lang: String, reply: String): Outcome {
         fun say(h: String, e: String) = Lang.pick(lang, h, e)

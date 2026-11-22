@@ -31,7 +31,7 @@ import android.content.Context
 import android.os.BatteryManager
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalContext
-import com.jarvis.assistant.data.AppSettings
+import com.jarvis.assistant.data.Memory
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,8 +112,8 @@ fun HomeScreen(onMicClick: () -> Unit, onOpenSettings: () -> Unit, onOpenSetup: 
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (ChatLog.entries.isEmpty()) {
                 Text(
-                    "Try saying:\n\n“WhatsApp kholo”\n“Mummy ko call karo”\n“Torch on kar do”\n" +
-                        "“Kal subah 6 baje ka alarm laga do”\n“What's the time?”",
+                    "Try saying:\n\n“WhatsApp kholo”\n“Torch on karo aur volume full karo”\n“Mummy ko call karo”\n" +
+                        "“Kal subah saade 6 baje ka alarm laga do”\n“Arijit Singh ka gaana chalao”\n“Yaad rakhna ki mera birthday 5 June ko hai”",
                     color = Color.Gray,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
@@ -189,15 +189,15 @@ private fun HudGauges(accent: Color) {
         }
     }
     val s = Assistant.settings
-    val geminiVoice = s.replyVoice == AppSettings.REPLY_VOICE_GEMINI
+    val memoryCount = Memory.facts.size
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
         MiniGauge(battery / 100f, "$battery%", "POWER", accent)
-        MiniGauge(if (geminiVoice) 1f else 0.5f, if (geminiVoice) "AI" else "PH", "VOICE", accent)
+        MiniGauge((memoryCount / 20f).coerceAtMost(1f), "$memoryCount", "MEMORY", accent)
         MiniGauge(if (s.wakeEnabled) 1f else 0f, if (s.wakeEnabled) "ON" else "OFF", "HEY JARVIS", accent)
-        MiniGauge(if (s.apiKey.isNotBlank()) 1f else 0f, if (s.apiKey.isNotBlank()) "OK" else "—", "GEMINI", accent)
+        MiniGauge(if (s.groqKey.isNotBlank()) 1f else 0f, if (s.groqKey.isNotBlank()) "OK" else "—", "AI BRAIN", accent)
     }
 }
 

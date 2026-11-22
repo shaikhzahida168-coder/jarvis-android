@@ -5,7 +5,10 @@ A Hinglish + English voice assistant for Android. Built for the **vivo V40 5G**
 
 - Talk in **Hinglish or English**: "WhatsApp kholo", "mummy ko call karo",
   "torch on kar do", "kal subah 6 baje ka alarm laga do".
-- Replies in the **same style** you spoke, in a calm male **JARVIS-style voice** (Gemini TTS).
+- **Instant**: most phone commands are understood on the phone itself (~0.1 s, even offline),
+  several at once ("torch on karo aur volume full karo"). Questions go to a very fast AI (Groq).
+- Replies in the **same style** you spoke, instantly, in the phone's own voice (pick the deepest male voice).
+- **Memory**: "yaad rakhna ki mera birthday 5 June ko hai" – Jarvis remembers you.
 - **Phone actions**: open apps, call, SMS, WhatsApp, alarms, timers, torch, volume,
   Wi-Fi/Bluetooth settings, YouTube, web search, time/date/battery.
 - **Full phone control** (Accessibility): reads the screen and taps, types and scrolls for you.
@@ -34,8 +37,9 @@ The app is built automatically by GitHub every time the code changes.
 ## 2. First start
 
 1. Open **Jarvis** → allow **Microphone** and **Notifications**.
-2. Tap ⚙ **Settings** → paste your **Gemini API key**
-   (free from <https://aistudio.google.com/apikey>) → tap **Test connection** → then **Test voice**.
+2. Tap ⚙ **Settings** → paste your **Groq API key** (free: <https://console.groq.com/keys> →
+   sign in → *Create API Key* → copy) → tap **Test connection** → then pick a **Voice** and tap **Test voice**.
+   Phone commands work even without the key; the key is for questions and conversation.
 3. Go back and tap **Setup** (top right) and work through the list until everything is ✓.
 
 ## 3. Grant all permissions (Setup screen)
@@ -80,7 +84,7 @@ differ by version, so the buttons try several pages):
 - **Quick Settings tile**: swipe down → edit ✏️ → drag **Jarvis** into the panel.
 - **Floating bubble**: Settings → *Floating bubble* ON. Tap = talk, tap while busy = stop, drag to move.
 - **"Hey Jarvis"**: Settings → *Listen for "Hey Jarvis"* ON (downloads a ~40 MB offline model once).
-  Jarvis answers "Ji sir, bataiye." – then say your command. Works over any app (YouTube, Camera, Gallery…).
+  Jarvis answers "Ji sir?" – then say your command. Works over any app (YouTube, Camera, Gallery…).
   *Battery saver* = only listens while the screen is on or charging.
 
 ### Stopping Jarvis instantly
@@ -113,9 +117,10 @@ or tap **Stop** in the "Jarvis is working…" notification.
 
 | Problem | Fix |
 |---|---|
-| "Timeout while waiting for Gemini" | Settings → **Test connection**. Try Wi-Fi vs mobile data, turn off VPN / ad-blocker / Private DNS. Simple commands (torch, volume, time, open app) still work offline. |
+| "Groq key is wrong (401)" | Copy the key again from console.groq.com/keys and paste it in Settings. |
+| "Groq limit reached (429)" | Free plan limit for this minute/day; wait a bit. Phone commands keep working instantly. |
 | "No internet for speech recognition" | Speech-to-text uses Google; check internet, update the **Google** app. |
-| Voice sounds robotic | Gemini voice failed → backup phone voice. Settings → **Test voice** shows the reason. |
+| Voice sounds robotic / female | Settings → Voice: try each `en-in-x-…` voice, lower "Depth" for a deeper voice. Install *Speech Services by Google* for better voices. |
 | Jarvis greyed out in Accessibility | Do "Allow restricted settings" (section 3). |
 | "Hey Jarvis" stops after a while | Do all of section 4 (vivo battery + autostart + lock in recents). |
 | After restart, "Tap to turn on Hey Jarvis" notification | Android 15 needs one tap to allow the mic after a reboot – just tap it. |
@@ -126,5 +131,5 @@ or tap **Stop** in the "Jarvis is working…" notification.
 - `./gradlew testDebugUnitTest assembleDebug`
 - GitHub Actions (`.github/workflows/build.yml`) builds the APK, runs unit tests, and runs a smoke test
   on an Android 14 emulator (screenshots in the `smoke-test-results` artifact).
-- Code map: `brain/` (Gemini + offline rules), `voice/` (listen + speak), `actions/` (phone actions +
+- Code map: `brain/` (instant command engine + Groq AI), `data/` (settings, chat, memory), `voice/` (listen + speak), `actions/` (phone actions +
   safety), `accessibility/` + `agent/` (screen control), `wake/` (Hey Jarvis), `ui/` (screens).

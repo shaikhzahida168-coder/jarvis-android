@@ -2,7 +2,7 @@ package com.jarvis.assistant.brain
 
 /**
  * Tiny helpers to guess whether you spoke Hinglish or English,
- * used when Jarvis answers WITHOUT Gemini (offline / fast commands).
+ * used when Jarvis answers WITHOUT the AI (offline / fast commands).
  */
 object Lang {
     const val HINGLISH = "hinglish"

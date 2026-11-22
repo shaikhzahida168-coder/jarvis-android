@@ -4,7 +4,7 @@ import com.jarvis.assistant.accessibility.JarvisAccessibilityService
 import com.jarvis.assistant.accessibility.ScreenSnapshot
 import com.jarvis.assistant.actions.AppFinder
 import com.jarvis.assistant.actions.Safety
-import com.jarvis.assistant.brain.GeminiClient
+import com.jarvis.assistant.brain.GroqClient
 import com.jarvis.assistant.brain.Lang
 import com.jarvis.assistant.data.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +15,8 @@ import org.json.JSONObject
 
 /**
  * Phase 4: the screen agent. Loop:
- *   read screen -> ask Gemini for ONE action -> safety checks -> do it -> repeat
- * Stops after [MAX_STEPS] steps, when Gemini says "done", or when you say stop.
+ *   read screen -> ask the AI for ONE action -> safety checks -> do it -> repeat
+ * Stops after [MAX_STEPS] steps, when the AI says "done", or when you say stop.
  */
 class ScreenAgent(
     private val settings: AppSettings,
@@ -81,7 +81,7 @@ Rules:
             val service = JarvisAccessibilityService.instance
                 ?: return say("Accessibility band ho gaya, main ruk gaya.", "Accessibility was turned off, so I stopped.")
 
-            delay(if (step == 1) 300 else 900) // let the screen settle
+            delay(if (step == 1) 250 else 650) // let the screen settle
             val screen: ScreenSnapshot = service.snapshot()
 
             // SAFETY: refuse banking/UPI apps immediately.
@@ -95,7 +95,7 @@ Rules:
             log("step $step: ${action.describe()}")
             if (action.say.isNotBlank()) speak(action.say)
 
-            // SAFETY: ask before risky steps (Gemini's flag OR our own word check)
+            // SAFETY: ask before risky steps (the AI flag OR our own word check)
             val target = screen.nodes.firstOrNull { it.id == action.id }
             val risky = action.sensitive ||
                 (action.action in setOf("tap", "long_press") && target != null && Safety.isSensitiveTarget(target.label))
@@ -130,7 +130,7 @@ Rules:
                     when {
                         app == null -> "failed: app not found"
                         Safety.isBlockedApp(app.packageName, app.label) -> return Safety.bankingRefusal(lang)
-                        apps.launch(app) -> { delay(1200); "ok" }
+                        apps.launch(app) -> { delay(900); "ok" }
                         else -> "failed"
                     }
                 }
@@ -151,7 +151,7 @@ Rules:
             "I reached the 15-step limit, so I stopped. Please take it from here.")
     }
 
-    /** Asks Gemini for the next action. Blocking: run on Dispatchers.IO. */
+    /** Asks the AI (Groq) for the next action. Blocking: run on Dispatchers.IO. */
     private fun nextAction(goal: String, lang: String, step: Int, history: JSONArray, screen: ScreenSnapshot): AgentAction {
         val user = JSONObject()
             .put("goal", goal)
@@ -159,18 +159,10 @@ Rules:
             .put("done_so_far", history)
             .put("screen", screen.toJson())
             .toString()
-        fun body(model: String): JSONObject {
-            val genConfig = JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2)
-            if (model.startsWith("gemini-3")) {
-                genConfig.put("thinkingConfig", JSONObject().put("thinkingLevel", "low"))
-            }
-            return JSONObject()
-                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt(lang)))))
-                .put("contents", JSONArray().put(GeminiClient.content("user", user)))
-                .put("generationConfig", genConfig)
-        }
-        val (reply, _) = GeminiClient.generateWithFallback(settings.apiKey, settings.thinkModels()) { body(it) }
-        val raw = GeminiClient.firstText(reply)
-        return AgentAction.parse(raw)
+        val messages = JSONArray()
+            .put(GroqClient.message("system", systemPrompt(lang)))
+            .put(GroqClient.message("user", user))
+        val (raw, _) = GroqClient.chat(settings.groqKey, settings.agentModels(), messages, json = true, maxTokens = 300, temperature = 0.1)
+        return AgentAction.parse(GroqClient.extractJson(raw)?.toString() ?: raw)
     }
 }

@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * One visible thing on the screen (button, text, text box...), in a compact form
- * that we send to Gemini. Short keys keep the request small and fast.
+ * that we send to the AI. Short keys keep the request small and fast.
  */
 data class ScreenNode(
     val id: Int,

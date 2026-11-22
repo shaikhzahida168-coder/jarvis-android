@@ -57,7 +57,12 @@ class SpeechListener(private val context: Context) {
      * Listens once. Returns the text, or null if nothing understandable was said.
      * Throws ListenException for real errors (no permission, no internet...).
      */
-    suspend fun listen(language: String): String? = suspendCancellableCoroutine { cont ->
+    /**
+     * [earlyAccept]: if a partial result already is a complete command (e.g. "torch on karo"),
+     * and it stays the same for a moment, we stop listening right away instead of waiting
+     * ~1 second for the silence. That makes simple commands feel instant.
+     */
+    suspend fun listen(language: String, earlyAccept: ((String) -> Boolean)? = null): String? = suspendCancellableCoroutine { cont ->
         val recognizer = try {
             createRecognizer()
         } catch (e: Exception) {
@@ -66,9 +71,12 @@ class SpeechListener(private val context: Context) {
         }
 
         var finished = false
+        var lastPartial: String? = null
+        var earlyRunnable = Runnable {}
         fun finish(text: String?, error: Exception? = null) {
             if (finished) return
             finished = true
+            mainHandler.removeCallbacks(earlyRunnable)
             onLevel(0f)
             recognizer.destroy()
             if (!cont.isActive) return
@@ -82,8 +90,24 @@ class SpeechListener(private val context: Context) {
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.let { if (it.isNotBlank()) onPartial(it) }
+                val text = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()?.trim().orEmpty()
+                if (text.isBlank()) return
+                onPartial(text)
+                if (earlyAccept != null && earlyAccept(text)) {
+                    lastPartial = text
+                    mainHandler.removeCallbacks(earlyRunnable)
+                    earlyRunnable = Runnable {
+                        if (!finished && lastPartial == text) {
+                            recognizer.cancel()
+                            finish(text)
+                        }
+                    }
+                    mainHandler.postDelayed(earlyRunnable, 300)
+                } else {
+                    lastPartial = null
+                    mainHandler.removeCallbacks(earlyRunnable)
+                }
             }
 
             override fun onError(error: Int) {
@@ -118,8 +142,8 @@ class SpeechListener(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
             // Ask the recognizer to finish sooner after you stop talking
             // (some phones ignore these hints, but they help on many).
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
         }
         recognizer.startListening(intent)
 

@@ -21,6 +21,7 @@ class PhoneTts(context: Context) {
 
     private val ready = CompletableDeferred<Boolean>()
     private val pending = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    private val startCallbacks = ConcurrentHashMap<String, () -> Unit>()
 
     /** India voices (English + Hindi) found on this phone. */
     private val _voices = MutableStateFlow<List<Voice>>(emptyList())
@@ -32,7 +33,7 @@ class PhoneTts(context: Context) {
 
     init {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) { startCallbacks.remove(utteranceId)?.invoke() }
             override fun onDone(utteranceId: String?) { pending.remove(utteranceId)?.complete(Unit) }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) { pending.remove(utteranceId)?.complete(Unit) }
@@ -70,17 +71,36 @@ class PhoneTts(context: Context) {
         return list.firstOrNull { it.locale.language == "en" } ?: list.firstOrNull()
     }
 
-    /** Speaks [text] and waits until it's finished. [voiceName] "" = auto. */
-    suspend fun speak(text: String, voiceName: String) {
+    private var currentVoiceName: String? = null
+
+    /**
+     * Speaks [text] and waits until it's finished. [voiceName] "" = auto.
+     * [onSoundStart] is called the moment sound begins (for timing).
+     */
+    suspend fun speak(
+        text: String,
+        voiceName: String,
+        rate: Float = 1.05f,
+        pitch: Float = 0.85f,
+        onSoundStart: () -> Unit = {},
+    ) {
         if (!awaitReady()) return
         val voice = _voices.value.firstOrNull { it.name == voiceName } ?: autoPickMale()
-        if (voice != null) tts.voice = voice else tts.language = Locale("en", "IN")
-        tts.setPitch(0.9f)       // a little deeper
-        tts.setSpeechRate(0.95f) // a little slower
+        // Only switch voice when it changes (switching is slow on some phones).
+        if (voice != null && voice.name != currentVoiceName) {
+            tts.voice = voice
+            currentVoiceName = voice.name
+        } else if (voice == null && currentVoiceName == null) {
+            tts.language = Locale("en", "IN")
+            currentVoiceName = ""
+        }
+        tts.setPitch(pitch)
+        tts.setSpeechRate(rate)
 
         val id = UUID.randomUUID().toString()
         val done = CompletableDeferred<Unit>()
         pending[id] = done
+        startCallbacks[id] = onSoundStart
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
         // Safety timeout so we never hang forever.
         withTimeoutOrNull(30_000) { done.await() }

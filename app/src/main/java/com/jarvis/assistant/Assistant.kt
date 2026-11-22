@@ -6,12 +6,14 @@ import com.jarvis.assistant.actions.ActionExecutor
 import com.jarvis.assistant.actions.Outcome
 import com.jarvis.assistant.actions.Safety
 import com.jarvis.assistant.agent.ScreenAgent
+import com.jarvis.assistant.brain.BrainException
 import com.jarvis.assistant.brain.BrainResult
 import com.jarvis.assistant.brain.JarvisBrain
 import com.jarvis.assistant.brain.Lang
 import com.jarvis.assistant.brain.LocalCommands
 import com.jarvis.assistant.data.AppSettings
 import com.jarvis.assistant.data.ChatLog
+import com.jarvis.assistant.data.Memory
 import com.jarvis.assistant.data.Who
 import com.jarvis.assistant.service.SessionService
 import com.jarvis.assistant.voice.ListenException
@@ -37,7 +39,7 @@ data class Status(val phase: Phase, val message: String)
 
 /**
  * The heart of Jarvis. One conversation turn:
- *     listen -> understand (fast local rules or Gemini) -> act -> speak
+ *     listen -> understand (instant engine or the AI) -> act -> speak
  * It's a single shared object so the app screen, Quick Settings tile,
  * floating bubble and "Hey Jarvis" all control the same Jarvis.
  */
@@ -73,6 +75,8 @@ object Assistant {
         val app = context.applicationContext
         appContext = app
         settings = AppSettings(app)
+        Memory.init(app)
+        ChatLog.init(app)
         speaker = Speaker(app, settings)
         brain = JarvisBrain(settings)
         executor = ActionExecutor(app)
@@ -145,7 +149,7 @@ object Assistant {
             speaker.stop()
             if (greet) {
                 setStatus(Phase.SPEAKING, "Ji sir?")
-                speaker.speakQuick(Speaker.GREETING)
+                speaker.speak(Speaker.GREETING)
             }
             var text = typed ?: listenWithRetry()
             if (text == null) {
@@ -181,76 +185,85 @@ object Assistant {
     }
 
     /**
-     * Understands and carries out one command.
-     * Returns true if Jarvis asked a follow-up question and wants to listen again.
+     * Understands and carries out what you said.
+     * 1. INSTANT engine on the phone (most commands, ~0.01 s, works offline),
+     *    including several commands at once ("torch on karo aur volume full karo").
+     * 2. Otherwise the fast AI brain (Groq), which can also return several actions.
+     * Returns true if Jarvis asked a question and wants to listen again.
      */
     private suspend fun handleCommand(text: String): Boolean {
-        setStatus(Phase.THINKING, "Thinking…")
         val started = System.currentTimeMillis()
+        val lang = Lang.detect(text)
 
-        // 1. Fast path: simple, clear commands run instantly without Gemini.
-        var result: BrainResult? = LocalCommands.parseFast(text)?.takeIf { fast ->
-            // Only take "open X" locally if such an app really exists; else let Gemini decide.
-            fast.intent != "open_app" || executor.apps.find(fast.params.optString("app")) != null
+        // 1. Instant engine
+        val parts = LocalCommands.splitMulti(text)
+        val local = parts.mapNotNull { LocalCommands.parse(it) }
+        val localOk = local.size == parts.size && local.isNotEmpty() && local.all { r ->
+            // "open X" only counts if X is really installed; otherwise ask the AI
+            r.intent != "open_app" || executor.apps.find(r.params.optString("app")) != null
         }
-        var source = "fast"
+        if (localOk) {
+            val ms = System.currentTimeMillis() - started
+            brain.note(text, local.joinToString(". ") { it.reply }.ifBlank { "ok" })
+            return runSteps(local, combinedReply = null, label = "instant ${secs(ms)}")
+        }
 
-        // 2. Gemini for everything else.
-        if (result == null) {
-            source = "gemini"
-            // Show a live counter ("Thinking… 3s") so you can see Jarvis isn't stuck.
-            val ticker = scope.launch {
-                var s = 0
-                while (true) {
-                    delay(1000)
-                    s++
-                    setStatus(Phase.THINKING, "Thinking… ${s}s")
-                }
+        // 2. AI brain
+        setStatus(Phase.THINKING, "Thinking…")
+        val plan = try {
+            withContext(Dispatchers.IO) { brain.think(text) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ChatLog.add(Who.SYSTEM, e.message ?: "AI error")
+            speakNow(
+                if (e is BrainException && e.code == -1) Lang.pick(lang, "Pehle Settings mein Groq key daaliye, sir.", "Please add your Groq key in Settings first, sir.")
+                else Lang.pick(lang, "Sorry sir, abhi AI se connect nahi ho paya.", "Sorry sir, I couldn't reach the AI right now."),
+            )
+            return false
+        }
+        val ms = System.currentTimeMillis() - started
+        val backup = if (plan.model.isNotEmpty() && plan.model != settings.brainModel) " (backup ${plan.model})" else ""
+        return runSteps(plan.steps, combinedReply = plan.reply.takeIf { plan.steps.size > 1 }, label = "AI ${secs(ms)}$backup")
+    }
+
+    /**
+     * Carries out one or more actions in order, speaking short results.
+     * [combinedReply] = the AI's sentence when it planned several actions.
+     */
+    private suspend fun runSteps(steps: List<BrainResult>, combinedReply: String?, label: String): Boolean {
+        var wantsMore = false
+        val spoken = ArrayList<String>()
+        for (r in steps) {
+            if (r.intent == "stop") { speaker.stop(); return false }
+            setStatus(Phase.ACTING, "Working…")
+            val outcome: Outcome = executor.execute(r) { question -> confirm(question) }
+            val detail = "${r.intent}" + (if (r.params.length() > 0) " ${r.params}" else "") + " · $label"
+            Log.i(TAG, "done: $detail")
+            if (outcome.say.isNotBlank() || outcome.screenGoal != null) {
+                ChatLog.add(Who.JARVIS, outcome.say.ifBlank { "…" }, detail)
             }
-            result = try {
-                withContext(Dispatchers.IO) { brain.think(text) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ticker.cancel()
-                ChatLog.add(Who.SYSTEM, e.message ?: "Gemini error")
-                // 3. Gemini unreachable: try the offline rules.
-                source = "offline"
-                LocalCommands.parseOffline(text) ?: run {
-                    val lang = Lang.detect(text)
-                    speakWithPhoneVoice(Lang.pick(lang, "Sorry sir, Gemini se connect nahi ho paya. Internet check kijiye.",
-                        "Sorry sir, I couldn't reach Gemini. Please check the internet."))
-                    setStatus(Phase.IDLE, e.message ?: "Error")
-                    return false
-                }
-            } finally {
-                ticker.cancel()
+            // Several actions: say them together at the end (faster than one by one)
+            if (steps.size > 1 && outcome.after == null && outcome.screenGoal == null && !outcome.followUp) {
+                if (outcome.say.isNotBlank()) spoken.add(outcome.say)
+            } else {
+                if (outcome.say.isNotBlank()) speakNow(outcome.say)
             }
+            outcome.after?.invoke()
+            outcome.screenGoal?.let { goal ->
+                setStatus(Phase.ACTING, "Working on screen…")
+                val summary = agent.run(goal, r.lang)
+                ChatLog.add(Who.JARVIS, summary, "screen agent")
+                speakNow(summary)
+            }
+            if (outcome.followUp) wantsMore = true
         }
-        if (source == "gemini" && brain.lastModel.isNotEmpty() && brain.lastModel != settings.thinkModel) {
-            source = "backup ${brain.lastModel}"
+        val finalText = combinedReply?.takeIf { it.isNotBlank() } ?: spoken.joinToString(" ")
+        if (finalText.isNotBlank()) {
+            if (combinedReply != null) ChatLog.add(Who.JARVIS, combinedReply, label)
+            speakNow(finalText)
         }
-        val r = result!!
-        val thinkMs = System.currentTimeMillis() - started
-        val understood = "${r.intent}" + (if (r.params.length() > 0) " ${r.params}" else "") + " · ${r.lang} · $source ${secs(thinkMs)}"
-        Log.i(TAG, "understood: $understood")
-
-        // Do it
-        setStatus(Phase.ACTING, "Working…")
-        val outcome: Outcome = executor.execute(r) { question -> confirm(question) }
-        ChatLog.add(Who.JARVIS, outcome.say.ifBlank { "…" }, understood)
-
-        if (outcome.say.isNotBlank()) speakNow(outcome.say)
-        outcome.after?.invoke()
-
-        // Phase 4: hand over to the screen agent
-        outcome.screenGoal?.let { goal ->
-            setStatus(Phase.ACTING, "Working on screen…")
-            val summary = agent.run(goal, r.lang)
-            ChatLog.add(Who.JARVIS, summary, "screen agent")
-            speakNow(summary)
-        }
-        return outcome.followUp
+        return wantsMore
     }
 
     // ------------------------------------------------------------------ voice helpers
@@ -263,16 +276,12 @@ object Assistant {
         if (prev == Phase.ACTING) setStatus(Phase.ACTING, "Working…")
     }
 
-    private suspend fun speakWithPhoneVoice(text: String) {
-        setStatus(Phase.SPEAKING, "Speaking…")
-        speaker.speakWithPhone(text)
-    }
-
     /** Asks a question by voice and returns the spoken answer (or null). */
     private suspend fun askUser(question: String): String? {
         ChatLog.add(Who.JARVIS, question)
         speakNow(question)
-        val answer = listenOnce(settings.speechLang) ?: listenOnce(settings.speechLang)
+        val quickYesNo: (String) -> Boolean = { Safety.parseYesNo(it) != null && Lang.words(it).size <= 3 }
+        val answer = listenOnce(settings.speechLang, earlyAccept = quickYesNo) ?: listenOnce(settings.speechLang, earlyAccept = quickYesNo)
         answer?.let { ChatLog.add(Who.USER, it) }
         setStatus(Phase.ACTING, "Working…")
         return answer
@@ -301,9 +310,13 @@ object Assistant {
         return listenOnce(other, statusAlreadySet = true)
     }
 
-    private suspend fun listenOnce(lang: String, statusAlreadySet: Boolean = false): String? {
+    private suspend fun listenOnce(
+        lang: String,
+        statusAlreadySet: Boolean = false,
+        earlyAccept: ((String) -> Boolean)? = LocalCommands::isCompleteQuickCommand,
+    ): String? {
         if (!statusAlreadySet) setStatus(Phase.LISTENING, "Listening… ($lang)")
-        return listener.listen(lang)
+        return listener.listen(lang, earlyAccept)
     }
 
     private fun secs(ms: Long) = String.format(Locale.US, "%.1fs", ms / 1000.0)

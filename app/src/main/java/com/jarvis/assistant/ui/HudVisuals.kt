@@ -267,8 +267,8 @@ fun BootSequence(onDone: () -> Unit) {
     val lines = listOf(
         "INITIALIZING J.A.R.V.I.S …",
         "VOICE SYSTEMS ........ ONLINE",
-        "GEMINI LINK .......... ONLINE",
-        "HINGLISH MODULE ...... ONLINE",
+        "AI CORE (GROQ) ....... ONLINE",
+        "MEMORY BANKS ......... ONLINE",
         "SAFETY PROTOCOLS ..... ACTIVE",
         "ALL SYSTEMS READY, SIR",
     )

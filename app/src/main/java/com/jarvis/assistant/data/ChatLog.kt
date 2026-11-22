@@ -1,6 +1,10 @@
 package com.jarvis.assistant.data
 
+import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 /** Who wrote a chat line. */
 enum class Who {
@@ -28,11 +32,39 @@ data class ChatEntry(
  */
 object ChatLog {
     val entries = mutableStateListOf<ChatEntry>()
+    private var file: File? = null
+
+    /** Loads the saved chat, so it's still there after closing the app. */
+    fun init(context: Context) {
+        file = File(context.filesDir, "chat.json")
+        runCatching {
+            val arr = JSONArray(file!!.readText())
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                entries.add(
+                    ChatEntry(
+                        Who.valueOf(o.getString("w")), o.getString("t"),
+                        if (o.has("d")) o.getString("d") else null, o.optLong("ts"),
+                    ),
+                )
+            }
+        }
+    }
 
     fun add(who: Who, text: String, detail: String? = null) {
         entries.add(ChatEntry(who, text, detail))
-        // Keep memory small: only the last 200 lines.
-        while (entries.size > 200) entries.removeAt(0)
+        // Keep memory small: only the last 150 lines.
+        while (entries.size > 150) entries.removeAt(0)
+        save()
+    }
+
+    private fun save() {
+        val f = file ?: return
+        val arr = JSONArray()
+        entries.filter { it.who != Who.SYSTEM_INFO }.forEach { e ->
+            arr.put(JSONObject().put("w", e.who.name).put("t", e.text).put("ts", e.time).apply { e.detail?.let { put("d", it) } })
+        }
+        runCatching { f.writeText(arr.toString()) }
     }
 
     /** Replaces the small grey line under the newest message (used for timings). */
@@ -40,7 +72,11 @@ object ChatLog {
         if (entries.isEmpty()) return
         val last = entries.size - 1
         entries[last] = entries[last].copy(detail = detail)
+        save()
     }
 
-    fun clear() = entries.clear()
+    fun clear() {
+        entries.clear()
+        save()
+    }
 }

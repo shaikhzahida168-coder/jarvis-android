@@ -3,7 +3,7 @@ package com.jarvis.assistant.agent
 import org.json.JSONObject
 
 /**
- * ONE step the screen agent wants to take, parsed from Gemini's JSON.
+ * ONE step the screen agent wants to take, parsed from the AI's JSON.
  * Example: {"action":"tap","id":7,"say":"WhatsApp khol raha hoon"}
  */
 data class AgentAction(
@@ -17,7 +17,7 @@ data class AgentAction(
     val question: String = "",
     val summary: String = "",
     val say: String = "",       // optional short status to speak
-    val sensitive: Boolean = false, // Gemini thinks this step sends/calls/deletes/pays
+    val sensitive: Boolean = false, // the AI thinks this step sends/calls/deletes/pays
 ) {
     companion object {
         val KNOWN = setOf(
@@ -25,7 +25,7 @@ data class AgentAction(
             "notifications", "open_app", "wait", "ask_user", "done",
         )
 
-        /** Parses Gemini's reply. Unknown/broken replies become ask_user/done so we never crash. */
+        /** Parses the AI's reply. Unknown/broken replies become ask_user/done so we never crash. */
         fun parse(raw: String): AgentAction {
             val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
             val o = try {
