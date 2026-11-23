@@ -28,6 +28,8 @@ Tip: open one of your recorded clips in the gallery to test before playing.
 - **Detection area** – only the centre of the screen is checked, so yellow buttons and text
   at the edges are left alone.
 - **Show detection area box** – draws a dashed box so you can see what is checked.
+- **Bright crosshair** – an extra neon crosshair (dot, cross, cross + dot, circle + dot) in the
+  middle of the screen. Works on its own: untick "Recolour" and no screen sharing is needed.
 
 ## Limits
 - The overlay may lag the game by a frame or two.

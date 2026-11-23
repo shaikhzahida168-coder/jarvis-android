@@ -52,6 +52,13 @@ class OverlayService : Service() {
 
         @Volatile var running = false
             private set
+
+        @Volatile private var instance: OverlayService? = null
+
+        /** Redraw after a setting changes (crosshair colour, size, ...). */
+        fun refresh() {
+            instance?.overlay?.let { v -> v.post { v.invalidate() } }
+        }
     }
 
     private lateinit var wm: WindowManager
@@ -79,9 +86,26 @@ class OverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (projection != null) return START_NOT_STICKY
+        if (running) return START_NOT_STICKY
 
-        startForegroundCompat()
+        HitSettings.load(this)
+        val wantCapture = HitSettings.recolorOn
+        startForegroundCompat(wantCapture)
+
+        if (!wantCapture) {
+            // crosshair only: no screen sharing needed
+            try {
+                wm = getSystemService(WINDOW_SERVICE) as WindowManager
+                addOverlay()
+                overlay?.setScreen(screenSize().x, screenSize().y)
+                instance = this
+                running = true
+            } catch (e: Exception) {
+                Log.e(TAG, "start failed", e)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
 
         val code = intent?.getIntExtra(EXTRA_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) {
@@ -95,7 +119,6 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        HitSettings.load(this)
         try {
             start(code, data)
         } catch (e: Exception) {
@@ -122,12 +145,14 @@ class OverlayService : Service() {
         mp.registerCallback(projectionCallback, h)
 
         val size = captureSize()
+        overlay?.setScreen(screen.x, screen.y)
         val r = newReader(size.x, size.y)
         virtualDisplay = mp.createVirtualDisplay(
             "hit-color", size.x, size.y, dpi,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             r.surface, null, h,
         )
+        instance = this
         running = true
     }
 
@@ -185,6 +210,11 @@ class OverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (::wm.isInitialized) {
+            val s = screenSize()
+            if (virtualDisplay == null) screen = s
+            overlay?.setScreen(s.x, s.y)
+        }
         handler?.post { resizeIfNeeded() }
     }
 
@@ -227,7 +257,7 @@ class OverlayService : Service() {
         if (++frameCount % 30 == 0) resizeIfNeeded()
     }
 
-    private fun startForegroundCompat() {
+    private fun startForegroundCompat(capture: Boolean) {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Hit colour overlay", NotificationManager.IMPORTANCE_LOW)
@@ -245,13 +275,15 @@ class OverlayService : Service() {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Hit Color Changer is on")
-            .setContentText("Yellow hit effects are being recoloured")
+            .setContentText(if (capture) "Yellow hit effects are being recoloured" else "Crosshair is on")
             .setContentIntent(openIntent)
             .addAction(Notification.Action.Builder(null, "Stop", stopIntent).build())
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 34 && !capture) {
+            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else if (Build.VERSION.SDK_INT >= 29 && capture) {
             startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
             startForeground(NOTIF_ID, notification)
@@ -260,6 +292,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         running = false
+        instance = null
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         projection?.let {
