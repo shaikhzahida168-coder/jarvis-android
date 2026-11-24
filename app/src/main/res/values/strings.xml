@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Jarvis</string>
+    <string name="accessibility_label">Jarvis phone control</string>
+    <string name="accessibility_description">Lets Jarvis read what is on screen and tap, type and swipe for you when you give it a voice command. Screen content is sent to the Claude API only while a command is running.</string>
+</resources>
