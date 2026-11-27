@@ -89,7 +89,7 @@
   </button>
   <input id="input" placeholder="Type a command, or say “Jarvis, …”" autocomplete="off">
 </div>
-<div id="hint">wake word: “jarvis” · hold space to talk · F to fullscreen</div>
+<div id="hint">wake word: “jarvis” · say “stop” to interrupt</div>
 
 <script>
 // ===================================================================
@@ -212,83 +212,116 @@ setInterval(() => {
 refreshStatus(); setInterval(refreshStatus, 30000);
 
 // ===================================================================
-// Voice out (British male voice where available, e.g. macOS "Daniel")
+// Voice out. On a Mac the server speaks with macOS `say` and tells us
+// when it starts/stops; elsewhere we fall back to browser speech.
 // ===================================================================
-let voice = null, spokenAlready = new Set();
+let serverVoice = false, speaking = false, levelTimer = null, voice = null, speakEndAt = 0, lastSaid = "";
 function pickVoice() {
   const vs = speechSynthesis.getVoices();
   voice = vs.find((v) => /Daniel/.test(v.name)) || vs.find((v) => v.lang === "en-GB") || vs.find((v) => v.lang.startsWith("en")) || null;
 }
 speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
 
-let speakQueue = Promise.resolve();
-function speak(text) {
-  $("say").textContent = text;
-  speakQueue = speakQueue.then(() => new Promise((done) => {
-    const u = new SpeechSynthesisUtterance(text);
-    if (voice) u.voice = voice;
-    u.rate = 1.02; u.pitch = .95;
-    let iv;
-    u.onstart = () => { pauseRecognition(); setState("speaking"); iv = setInterval(() => level = .3 + Math.random() * .7, 90); };
-    u.onend = u.onerror = () => { clearInterval(iv); level = 0; if (state === "speaking") setState("idle"); resumeRecognition(); done(); };
-    speechSynthesis.speak(u);
-  }));
+function onSpeakStart() {
+  speaking = true; setState("speaking"); // mic stays on so you can say "stop"
+  clearInterval(levelTimer); levelTimer = setInterval(() => level = .3 + Math.random() * .7, 90);
+}
+function onSpeakEnd() {
+  speaking = false; clearInterval(levelTimer); level = 0; speakEndAt = Date.now();
+  openFollowUp(); // keep listening for a reply without the wake word
+}
+function browserSpeak(text) {
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) u.voice = voice;
+  u.rate = 1.02; u.pitch = .95;
+  u.onstart = onSpeakStart; u.onend = u.onerror = onSpeakEnd;
+  speechSynthesis.speak(u);
+}
+function say(text) { // ask Jarvis to say something (wake acknowledgement etc.)
+  if (serverVoice) fetch("/api/say", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+  else { $("say").textContent = text; browserSpeak(text); }
 }
 
 // ===================================================================
 // Talking to the brain
 // ===================================================================
+let working = false;
 async function send(text) {
   text = text.trim(); if (!text) return;
+  closeFollowUp(); lastSaid = "";
   $("you").textContent = "“" + text + "”"; $("say").textContent = "…";
-  setState("thinking"); spokenAlready.clear();
-  try {
-    const r = await (await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })).json();
-    for (const s of r.spoken || []) if (!spokenAlready.has(s)) speak(s);
-  } catch { speak("I've lost contact with my core systems."); }
+  setState("thinking"); working = true;
+  try { await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) }); }
+  catch { $("say").textContent = "I've lost contact with my core systems."; }
+  working = false;
+  if (!speaking) setState(awaitingCommand ? "listening" : "idle");
 }
 $("input").addEventListener("keydown", (e) => { if (e.key === "Enter") { send(e.target.value); e.target.value = ""; } });
 
 // live events from the server
-const es = new EventSource("/api/events");
-es.onmessage = (m) => {
-  const e = JSON.parse(m.data);
-  if (e.type === "log") addLog(e.agent, e.text);
-  if (e.type === "state") setState(e.state);
-  if (e.type === "say") { spokenAlready.add(e.text); speak(e.text); }
-  if (e.type === "hello") { window.__user = e.user; addLog("CORE", `Online · ${e.model}`); }
-  if (e.type === "build") {
-    const b = $("build");
-    if (e.stage === "start") { b.style.display = "block"; $("bname").textContent = e.name.toUpperCase(); $("bprog").style.width = "4%"; $("bstat").textContent = "initialising agents…"; }
-    if (e.stage === "progress") { $("bprog").style.width = Math.min(95, 4 + e.chars / 400) + "%"; $("bstat").textContent = `${(e.chars / 1024).toFixed(1)} KB generated`; }
-    if (e.stage === "done") { $("bprog").style.width = "100%"; $("bstat").innerHTML = `deployed · <a href="${e.url}" target="_blank">open preview</a>`; setTimeout(() => b.style.display = "none", 20000); }
-    if (e.stage === "error") { $("bstat").textContent = "build aborted"; }
-  }
-};
+function connectEvents() {
+  const es = new EventSource("/api/events");
+  es.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    if (e.type === "log") addLog(e.agent, e.text);
+    if (e.type === "state") { if (!speaking) setState(e.state === "idle" && awaitingCommand ? "listening" : e.state); }
+    if (e.type === "say") { $("say").textContent = e.text; lastSaid += " " + e.text.toLowerCase(); if (!e.serverVoice) browserSpeak(e.text); }
+    if (e.type === "voice") e.speaking ? onSpeakStart() : onSpeakEnd();
+    if (e.type === "hello") { window.__user = e.user; serverVoice = e.serverVoice; addLog("CORE", `Online · ${e.model}`); }
+    if (e.type === "build") {
+      const b = $("build");
+      if (e.stage === "start") { b.style.display = "block"; $("bname").textContent = e.name.toUpperCase(); $("bprog").style.width = "4%"; $("bstat").textContent = "initialising agents…"; }
+      if (e.stage === "progress") { $("bprog").style.width = Math.min(95, 4 + e.chars / 400) + "%"; $("bstat").textContent = `${(e.chars / 1024).toFixed(1)} KB generated`; }
+      if (e.stage === "done") { $("bprog").style.width = "100%"; $("bstat").innerHTML = `deployed · <a href="${e.url}" target="_blank">open preview</a>`; setTimeout(() => b.style.display = "none", 20000); }
+      if (e.stage === "error") { $("bstat").textContent = "build aborted"; }
+    }
+  };
+}
+connectEvents();
 
 // ===================================================================
-// Voice in: always-on wake word "Jarvis" + push-to-talk
+// Voice in: always-on wake word "Jarvis", follow-up window, push-to-talk
 // ===================================================================
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const WAKE = /\b(?:hey |ok |okay )?(?:jarvis|jervis|jarvas|javis|jarvi)\b[,.!?]?\s*(.*)/i;
+const STOP = /^(?:jarvis[, ]*)?(?:stop|shut up|be quiet|cancel|never ?mind|that's all|thank you|thanks)[.!]?$/i;
 let rec = null, wantListening = false, paused = false, awaitingCommand = false, awakeTimer, pttBuffer = null;
 
+function openFollowUp(ms = 8000) {
+  awaitingCommand = true; if (!working) setState("listening");
+  clearTimeout(awakeTimer);
+  awakeTimer = setTimeout(() => { awaitingCommand = false; if (state === "listening") setState("idle"); }, ms);
+}
+function closeFollowUp() { awaitingCommand = false; clearTimeout(awakeTimer); }
+
 function startRec() {
-  if (!SR) { addLog("ERROR", "Speech recognition not supported here. Use Chrome or Safari."); return; }
-  rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+  if (!SR) { addLog("ERROR", "Speech recognition not supported here. Use Chrome."); return; }
+  rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = navigator.language || "en-US";
   rec.onresult = (ev) => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const res = ev.results[i], text = res[0].transcript.trim();
-      if (!res.isFinal) { if (awaitingCommand || pttBuffer !== null || /jarvis/i.test(text)) $("you").textContent = text; continue; }
+      if (!res.isFinal) { if (awaitingCommand || pttBuffer !== null || WAKE.test(text)) $("you").textContent = text; continue; }
+      // While Jarvis is talking (and just after), only listen for "stop", and ignore the echo of its own voice
+      const echo = text.length > 3 && lastSaid.includes(text.toLowerCase().replace(/[.!?]$/, ""));
+      if (speaking || Date.now() - speakEndAt < 900 || echo) {
+        if (STOP.test(text) && speaking) { fetch("/api/stop", { method: "POST" }); closeFollowUp(); }
+        continue;
+      }
       if (pttBuffer !== null) { pttBuffer += " " + text; continue; }
-      const m = text.match(/\b(?:hey |ok |okay )?jarvis\b[,.!?]?\s*(.*)/i);
+      if (STOP.test(text) && (awaitingCommand || /jarvis/i.test(text))) {
+        closeFollowUp(); fetch("/api/stop", { method: "POST" }); setState("idle"); $("you").textContent = ""; continue;
+      }
+      const m = text.match(WAKE);
       if (m) {
-        if (m[1].length > 2) { awaitingCommand = false; send(m[1]); }
-        else { awaitingCommand = true; setState("listening"); speak("Yes, " + (window.__user || "sir") + "?"); clearTimeout(awakeTimer); awakeTimer = setTimeout(() => { awaitingCommand = false; if (state === "listening") setState("idle"); }, 9000); }
-      } else if (awaitingCommand && text.length > 1) { awaitingCommand = false; clearTimeout(awakeTimer); send(text); }
+        if (m[1].length > 2) send(m[1]);
+        else { say("Yes, " + (window.__user || "sir") + "?"); }
+      } else if (awaitingCommand && text.length > 1) send(text);
     }
   };
-  rec.onend = () => { if (wantListening && !paused) try { rec.start(); } catch {} };
-  rec.onerror = (e) => { if (e.error === "not-allowed") { addLog("ERROR", "Microphone permission denied"); wantListening = false; $("mic").classList.remove("on"); } };
+  rec.onend = () => { if (wantListening && !paused) setTimeout(() => { try { rec.start(); } catch {} }, 150); };
+  rec.onerror = (e) => {
+    if (e.error === "not-allowed") { addLog("ERROR", "Microphone permission denied"); wantListening = false; $("mic").classList.remove("on"); }
+  };
   try { rec.start(); } catch {}
 }
 function pauseRecognition() { paused = true; try { rec && rec.abort(); } catch {} }
@@ -296,11 +329,12 @@ function resumeRecognition() { paused = false; if (wantListening && rec) setTime
 
 function toggleMic() {
   wantListening = !wantListening; $("mic").classList.toggle("on", wantListening);
-  if (wantListening) { startRec(); addLog("CORE", "Listening for wake word"); } else { try { rec && rec.abort(); } catch {} setState("idle"); }
+  if (wantListening) { if (!rec) startRec(); else resumeRecognition(); addLog("CORE", "Listening for wake word"); }
+  else { pauseRecognition(); closeFollowUp(); setState("idle"); }
 }
 $("mic").onclick = toggleMic;
 
-// hold Space to talk (no wake word needed)
+// optional: hold Space to talk (no wake word needed)
 addEventListener("keydown", (e) => {
   if (document.activeElement === $("input")) return;
   if (e.code === "KeyF") document.documentElement.requestFullscreen?.();
@@ -313,8 +347,8 @@ addEventListener("keyup", (e) => {
   }
 });
 
-// Start listening automatically (the browser will ask for mic permission once)
-window.addEventListener("load", () => setTimeout(() => { if (SR) toggleMic(); }, 600));
+// Hands-free: start listening as soon as the window opens (the Jarvis window auto-grants the mic)
+window.addEventListener("load", () => setTimeout(() => { if (SR && !wantListening) toggleMic(); }, 600));
 </script>
 </body>
 </html>

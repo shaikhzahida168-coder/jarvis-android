@@ -14,37 +14,49 @@ Its "brain" is Claude (`claude-opus-5-5`), called through the Anthropic API.
    npm install
    ```
 
-## Run
-
-Double-click **`Jarvis.command`** in Finder, or:
+## Run it hands-free (recommended)
 
 ```bash
-set -a; . ./.env; set +a; npm start
+./install-autostart.sh
 ```
 
-It opens a full-screen Chrome window at http://localhost:7777. Allow microphone access once.
+From now on, every time you log in, Jarvis starts by itself. It opens its full-screen window, switches the mic on (no "Allow" click; it uses its own Chrome profile with the mic pre-approved), and says "Jarvis online". You never need to touch the keyboard. To remove it: `./install-autostart.sh --remove`.
 
-| Do this | What happens |
+To run it just once instead, double-click **`Jarvis.command`** (or `npm start`).
+
+### One-time macOS permissions
+The first time Jarvis types, clicks menus, controls an app or looks at the screen, macOS asks you to approve it. This is Apple's security rule, and no app can skip it. Approve each one once and they stay approved:
+- **Accessibility** (typing, key presses, menu clicks): System Settings → Privacy & Security → Accessibility → turn on **node** (or Terminal, if you started it from Terminal).
+- **Automation** (controlling Spotify, Music, Notes, Finder…): click **OK** on each "node wants to control…" pop-up.
+- **Screen Recording** (so Jarvis can see the screen): System Settings → Privacy & Security → Screen Recording → turn on **node**.
+
+## Talking to it
+
+| Say | What happens |
 |---|---|
-| Say **"Jarvis"**, then a command | Wakes it up and runs the command |
-| Say **"Jarvis, open Spotify"** in one go | Same, in one sentence |
-| Hold **Space** and talk | Push-to-talk, no wake word needed |
-| Type in the box and press Enter | Text command |
-| Press **F** | Full screen |
+| **"Jarvis"** … then your command | Wakes it up and runs the command |
+| **"Jarvis, open Spotify and play something chill"** | Wake word and command in one sentence |
+| Just keep talking after it answers | It listens for about 8 seconds afterwards, so you don't have to repeat "Jarvis" |
+| **"Stop"** (even mid-sentence) | Interrupts it |
 
 ### Things to try
+- "Jarvis, open Safari, open a new tab and go to YouTube."
+- "Jarvis, open Notes and write a note saying buy milk and eggs."
+- "Jarvis, what's on my screen?"
+- "Jarvis, pause the music." / "next song" / "what's playing?"
+- "Jarvis, quit Spotify." / "which apps are open?"
+- "Jarvis, turn on dark mode." / "set the volume to 30."
 - "Jarvis, build me a food delivery app with restaurants, a cart and checkout."
-- "Jarvis, make a portfolio website for a photographer."
-- "Jarvis, open YouTube and search lo-fi music."
-- "Jarvis, set the volume to 30."
-- "Jarvis, how's my battery?"
+
+Before anything that can't be undone (sending messages or emails, deleting files, buying things), Jarvis says what it's about to do and waits for your "yes".
 
 Projects it builds are saved to `~/Jarvis/projects/`.
 
 ## How it works
 
-- `server.mjs` is a small local Node server. It sends your request to Claude along with a set of tools (`open_app`, `open_url`, `set_volume`, `system_status`, `build_website`), runs whatever tools Claude picks, and streams live progress to the UI.
-- `public/index.html` is the interface: the canvas-drawn orb and swarm, the agent log, speech recognition (Web Speech API) and the spoken voice (macOS "Daniel" British voice when available).
+- `server.mjs` is a small local Node server. It sends what you said to Claude along with tools for the Mac: open/quit/list apps, open URLs, music control, volume, typing, key presses, menu clicks, any AppleScript, screenshots (`look_at_screen`), system status and `build_website`. It runs whatever tools Claude picks, streams live progress to the UI, and speaks the replies with macOS `say`.
+- `install-autostart.sh` installs a macOS LaunchAgent so the server runs at login. The server then opens the Jarvis window by itself.
+- `public/index.html` is the interface: the canvas-drawn orb and swarm, the agent log, and always-on speech recognition (Web Speech API).
 - `build_website` asks Claude to write one complete, self-contained `index.html`, shows the "swarm" progress while it writes, saves the file and opens it.
 
 ## Settings (`.env`)
@@ -56,5 +68,6 @@ Projects it builds are saved to `~/Jarvis/projects/`.
 | `JARVIS_MODEL` | `claude-opus-5-5` | Claude model |
 | `JARVIS_PORT` | `7777` | Local port |
 | `JARVIS_PROJECTS_DIR` | `~/Jarvis/projects` | Where builds are saved |
+| `JARVIS_VOICE` | Daniel (British) | Any voice from `say -v '?'` |
 
-Notes: speech recognition works best in Chrome (it uses Google's speech service, so you need internet). Each build makes a long Claude call, so it costs more API usage than a chat reply.
+Notes: Jarvis needs Google Chrome installed (for always-on speech recognition, which needs internet). Keep the Jarvis window open; it can sit behind other apps and keep listening. Each build makes a long Claude call, so it costs more API usage than a chat reply.
