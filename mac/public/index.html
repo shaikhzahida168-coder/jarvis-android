@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #03080b;
+    --cyan: #39f3e6;
+    --cyan-dim: rgba(57, 243, 230, .45);
+    --text: #b9f6f1;
+    --muted: rgba(185, 246, 241, .45);
+    --line: rgba(57, 243, 230, .14);
+    --warn: #ffb547;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: "Rajdhani", system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  .title { position: fixed; top: 22px; left: 28px; letter-spacing: .6em; font-weight: 600; font-size: 15px; color: var(--cyan); }
+  .title small { display: block; margin-top: 4px; letter-spacing: .25em; font-size: 10px; color: var(--muted); font-weight: 400; }
+
+  .panel { position: fixed; font-family: "JetBrains Mono", monospace; font-size: 11px; line-height: 1.7; }
+  #agents { top: 80px; left: 28px; width: 290px; max-height: calc(100% - 260px); overflow: hidden;
+    mask-image: linear-gradient(#000 80%, transparent); }
+  #agents div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); animation: in .4s ease; }
+  #agents b { color: var(--cyan); font-weight: 400; }
+  #agents .USER b { color: #fff; }
+  #agents .ERROR b { color: var(--warn); }
+  @keyframes in { from { opacity: 0; transform: translateX(-8px); } }
+
+  #sys { top: 22px; right: 28px; text-align: right; color: var(--muted); }
+  #sys .clock { font-family: "Rajdhani"; font-size: 34px; color: var(--cyan); letter-spacing: .08em; line-height: 1; }
+  #sys .row span { color: var(--text); }
+
+  #build { position: fixed; right: 28px; top: 50%; width: 240px; transform: translateY(-50%); display: none;
+    font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--muted); }
+  #build .bar { height: 2px; background: var(--line); margin: 8px 0; overflow: hidden; }
+  #build .bar i { display: block; height: 100%; width: 0; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); transition: width .4s; }
+  #build a { color: var(--cyan); }
+
+  #transcript { position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); width: min(780px, calc(100% - 32px));
+    text-align: center; font-size: 20px; min-height: 60px; }
+  #transcript .you { color: var(--muted); font-size: 15px; margin-bottom: 6px; }
+  #transcript .jarvis { color: var(--text); text-shadow: 0 0 12px rgba(57,243,230,.35); }
+
+  #bar { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); width: min(620px, calc(100% - 32px));
+    display: flex; gap: 10px; align-items: center; }
+  #bar input { flex: 1; background: rgba(57,243,230,.04); border: 1px solid var(--line); color: var(--text);
+    font: 14px "JetBrains Mono", monospace; padding: 11px 14px; border-radius: 6px; outline: none; }
+  #bar input:focus { border-color: var(--cyan-dim); }
+  #mic { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--cyan-dim); background: transparent; color: var(--cyan);
+    cursor: pointer; display: grid; place-items: center; }
+  #mic.on { background: rgba(57,243,230,.15); box-shadow: 0 0 18px rgba(57,243,230,.5); }
+  #state { position: fixed; left: 50%; top: calc(50% + min(22vh, 190px)); transform: translateX(-50%);
+    font-size: 11px; letter-spacing: .5em; color: var(--muted); text-transform: uppercase; }
+  #hint { position: fixed; right: 28px; bottom: 26px; font-size: 11px; color: var(--muted); font-family: "JetBrains Mono", monospace; }
+
+  @media (max-width: 760px) { #agents, #hint, #build { display: none !important; } #transcript { font-size: 17px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="title">J.A.R.V.I.S.<small>JUST A RATHER VERY INTELLIGENT SYSTEM</small></div>
+<div class="panel" id="agents"></div>
+<div class="panel" id="sys">
+  <div class="clock" id="clock">--:--</div>
+  <div id="date"></div><br>
+  <div class="row">BATTERY <span id="bat">--</span></div>
+  <div class="row">CPU LOAD <span id="cpu">--</span></div>
+  <div class="row">MEMORY <span id="mem">--</span></div>
+  <div class="row">CORE <span id="model">--</span></div>
+</div>
+<div id="build">
+  <div>SWARM BUILD · <span id="bname"></span></div>
+  <div class="bar"><i id="bprog"></i></div>
+  <div id="bstat">initialising agents…</div>
+</div>
+<div id="state">standby</div>
+<div id="transcript"><div class="you" id="you"></div><div class="jarvis" id="say">Say "Jarvis" to wake me.</div></div>
+<div id="bar">
+  <button id="mic" title="Toggle listening (or hold Space)" aria-label="Microphone">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <input id="input" placeholder="Type a command, or say “Jarvis, …”" autocomplete="off">
+</div>
+<div id="hint">wake word: “jarvis” · hold space to talk · F to fullscreen</div>
+
+<script>
+// ===================================================================
+// Orb + particle swarm
+// ===================================================================
+const cv = document.getElementById("c"), cx = cv.getContext("2d");
+let W, H, DPR;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = cv.width = innerWidth * DPR; H = cv.height = innerHeight * DPR; }
+addEventListener("resize", resize); resize();
+
+const N = 2600, P = [];
+for (let i = 0; i < N; i++) {
+  // Points on a fuzzy shell, denser near the orb, with some far-flung "data" particles
+  const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+  const r = 1.25 + Math.pow(Math.random(), 2.2) * 2.6;
+  P.push({ x: s * Math.cos(th) * r, y: u * r * .75, z: s * Math.sin(th) * r, r, sz: Math.random() * 1.4 + .3, ph: Math.random() * 6.28 });
+}
+
+let state = "idle", level = 0, energy = 0, rot = 0;
+const SPEED = { idle: .0018, listening: .004, thinking: .012, working: .02, speaking: .006 };
+
+function frame(t) {
+  requestAnimationFrame(frame);
+  const target = { idle: .15, listening: .5, thinking: .75, working: 1, speaking: .55 + level * .6 }[state] ?? .15;
+  energy += (target - energy) * .06;
+  rot += SPEED[state] || .002;
+
+  cx.fillStyle = "rgba(3,8,11,.38)"; cx.fillRect(0, 0, W, H);
+  const R = Math.min(W, H) * .16, ox = W / 2, oy = H / 2 - H * .04;
+  const cr = Math.cos(rot), sr = Math.sin(rot), tilt = .35, ct = Math.cos(tilt), st = Math.sin(tilt);
+
+  // swarm
+  cx.globalCompositeOperation = "lighter";
+  for (const p of P) {
+    const breathe = 1 + Math.sin(t * .001 + p.ph) * .03 * (1 + energy * 3);
+    let x = p.x * cr - p.z * sr, z = p.x * sr + p.z * cr, y = p.y;
+    const y2 = y * ct - z * st; z = y * st + z * ct; y = y2;
+    const f = 3.2 / (3.2 + z * .35);
+    const px = ox + x * R * f * breathe, py = oy + y * R * f * breathe;
+    const near = Math.max(0, 1 - (p.r - 1.2) / 2.6);
+    const a = (.18 + near * .5) * (z < 0 ? 1 : .55) * (.6 + energy * .8);
+    cx.fillStyle = `rgba(${80 + near * 60 | 0},${220 + near * 35 | 0},${215 + near * 30 | 0},${a})`;
+    const s = p.sz * DPR * f;
+    cx.fillRect(px, py, s, s);
+  }
+
+  // orb glow
+  const g = cx.createRadialGradient(ox, oy, 0, ox, oy, R * 1.9);
+  g.addColorStop(0, `rgba(120,255,245,${.25 + energy * .25})`);
+  g.addColorStop(.45, `rgba(57,243,230,${.08 + energy * .1})`);
+  g.addColorStop(1, "rgba(57,243,230,0)");
+  cx.fillStyle = g; cx.beginPath(); cx.arc(ox, oy, R * 1.9, 0, 6.29); cx.fill();
+
+  // orb body
+  const pulse = 1 + energy * .06 + level * .08;
+  const rb = R * .78 * pulse;
+  const body = cx.createRadialGradient(ox - rb * .3, oy - rb * .35, rb * .1, ox, oy, rb);
+  body.addColorStop(0, "rgba(150,255,250,.55)");
+  body.addColorStop(.6, "rgba(40,200,195,.28)");
+  body.addColorStop(1, "rgba(57,243,230,.75)");
+  cx.fillStyle = body; cx.beginPath(); cx.arc(ox, oy, rb, 0, 6.29); cx.fill();
+
+  // rotating latitude/longitude lines
+  cx.strokeStyle = `rgba(190,255,250,${.18 + energy * .2})`; cx.lineWidth = 1 * DPR;
+  for (let i = 1; i < 6; i++) {
+    const yy = (i / 6) * 2 - 1, rr = Math.sqrt(1 - yy * yy) * rb;
+    cx.beginPath(); cx.ellipse(ox, oy + yy * rb, rr, rr * .22, 0, 0, 6.29); cx.stroke();
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = rot * 3 + i * Math.PI / 6;
+    cx.beginPath(); cx.ellipse(ox, oy, Math.abs(Math.cos(a)) * rb, rb, 0, 0, 6.29); cx.stroke();
+  }
+
+  // core
+  const core = cx.createRadialGradient(ox, oy, 0, ox, oy, rb * .35);
+  core.addColorStop(0, "rgba(255,255,255,1)"); core.addColorStop(.25, `rgba(200,255,250,${.7 + energy * .3})`); core.addColorStop(1, "rgba(57,243,230,0)");
+  cx.fillStyle = core; cx.beginPath(); cx.arc(ox, oy, rb * .35, 0, 6.29); cx.fill();
+
+  // rim
+  cx.strokeStyle = `rgba(57,243,230,${.6 + energy * .4})`; cx.lineWidth = 2 * DPR;
+  cx.shadowColor = "#39f3e6"; cx.shadowBlur = 25 * DPR;
+  cx.beginPath(); cx.arc(ox, oy, rb, 0, 6.29); cx.stroke(); cx.shadowBlur = 0;
+
+  // outer HUD ring
+  cx.strokeStyle = "rgba(57,243,230,.22)"; cx.lineWidth = 1 * DPR;
+  for (let i = 0; i < 48; i++) {
+    const a = i / 48 * 6.283 - rot * 2, r1 = R * 1.12, r2 = R * (i % 4 ? 1.15 : 1.2);
+    cx.beginPath(); cx.moveTo(ox + Math.cos(a) * r1, oy + Math.sin(a) * r1); cx.lineTo(ox + Math.cos(a) * r2, oy + Math.sin(a) * r2); cx.stroke();
+  }
+  cx.globalCompositeOperation = "source-over";
+}
+requestAnimationFrame(frame);
+
+// ===================================================================
+// UI helpers
+// ===================================================================
+const $ = (id) => document.getElementById(id);
+function setState(s) { state = s; $("state").textContent = { idle: "standby", listening: "listening", thinking: "processing", working: "executing", speaking: "speaking" }[s] || s; }
+function addLog(agent, text) {
+  const d = document.createElement("div");
+  d.className = agent; d.innerHTML = `<b>▸ ${agent}</b> ${text.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}`;
+  $("agents").prepend(d);
+  while ($("agents").children.length > 60) $("agents").lastChild.remove();
+}
+
+async function refreshStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("bat").textContent = s.battery ? `${s.battery.percent}% · ${s.battery.state}` : "AC";
+    $("cpu").textContent = s.cpu_load_1m;
+    $("mem").textContent = s.memory_used_percent + "%";
+    $("model").textContent = s.model;
+  } catch {}
+}
+setInterval(() => {
+  const d = new Date();
+  $("clock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
+}, 1000);
+refreshStatus(); setInterval(refreshStatus, 30000);
+
+// ===================================================================
+// Voice out (British male voice where available, e.g. macOS "Daniel")
+// ===================================================================
+let voice = null, spokenAlready = new Set();
+function pickVoice() {
+  const vs = speechSynthesis.getVoices();
+  voice = vs.find((v) => /Daniel/.test(v.name)) || vs.find((v) => v.lang === "en-GB") || vs.find((v) => v.lang.startsWith("en")) || null;
+}
+speechSynthesis.onvoiceschanged = pickVoice; pickVoice();
+
+let speakQueue = Promise.resolve();
+function speak(text) {
+  $("say").textContent = text;
+  speakQueue = speakQueue.then(() => new Promise((done) => {
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) u.voice = voice;
+    u.rate = 1.02; u.pitch = .95;
+    let iv;
+    u.onstart = () => { pauseRecognition(); setState("speaking"); iv = setInterval(() => level = .3 + Math.random() * .7, 90); };
+    u.onend = u.onerror = () => { clearInterval(iv); level = 0; if (state === "speaking") setState("idle"); resumeRecognition(); done(); };
+    speechSynthesis.speak(u);
+  }));
+}
+
+// ===================================================================
+// Talking to the brain
+// ===================================================================
+async function send(text) {
+  text = text.trim(); if (!text) return;
+  $("you").textContent = "“" + text + "”"; $("say").textContent = "…";
+  setState("thinking"); spokenAlready.clear();
+  try {
+    const r = await (await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })).json();
+    for (const s of r.spoken || []) if (!spokenAlready.has(s)) speak(s);
+  } catch { speak("I've lost contact with my core systems."); }
+}
+$("input").addEventListener("keydown", (e) => { if (e.key === "Enter") { send(e.target.value); e.target.value = ""; } });
+
+// live events from the server
+const es = new EventSource("/api/events");
+es.onmessage = (m) => {
+  const e = JSON.parse(m.data);
+  if (e.type === "log") addLog(e.agent, e.text);
+  if (e.type === "state") setState(e.state);
+  if (e.type === "say") { spokenAlready.add(e.text); speak(e.text); }
+  if (e.type === "hello") { window.__user = e.user; addLog("CORE", `Online · ${e.model}`); }
+  if (e.type === "build") {
+    const b = $("build");
+    if (e.stage === "start") { b.style.display = "block"; $("bname").textContent = e.name.toUpperCase(); $("bprog").style.width = "4%"; $("bstat").textContent = "initialising agents…"; }
+    if (e.stage === "progress") { $("bprog").style.width = Math.min(95, 4 + e.chars / 400) + "%"; $("bstat").textContent = `${(e.chars / 1024).toFixed(1)} KB generated`; }
+    if (e.stage === "done") { $("bprog").style.width = "100%"; $("bstat").innerHTML = `deployed · <a href="${e.url}" target="_blank">open preview</a>`; setTimeout(() => b.style.display = "none", 20000); }
+    if (e.stage === "error") { $("bstat").textContent = "build aborted"; }
+  }
+};
+
+// ===================================================================
+// Voice in: always-on wake word "Jarvis" + push-to-talk
+// ===================================================================
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, wantListening = false, paused = false, awaitingCommand = false, awakeTimer, pttBuffer = null;
+
+function startRec() {
+  if (!SR) { addLog("ERROR", "Speech recognition not supported here. Use Chrome or Safari."); return; }
+  rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+  rec.onresult = (ev) => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i], text = res[0].transcript.trim();
+      if (!res.isFinal) { if (awaitingCommand || pttBuffer !== null || /jarvis/i.test(text)) $("you").textContent = text; continue; }
+      if (pttBuffer !== null) { pttBuffer += " " + text; continue; }
+      const m = text.match(/\b(?:hey |ok |okay )?jarvis\b[,.!?]?\s*(.*)/i);
+      if (m) {
+        if (m[1].length > 2) { awaitingCommand = false; send(m[1]); }
+        else { awaitingCommand = true; setState("listening"); speak("Yes, " + (window.__user || "sir") + "?"); clearTimeout(awakeTimer); awakeTimer = setTimeout(() => { awaitingCommand = false; if (state === "listening") setState("idle"); }, 9000); }
+      } else if (awaitingCommand && text.length > 1) { awaitingCommand = false; clearTimeout(awakeTimer); send(text); }
+    }
+  };
+  rec.onend = () => { if (wantListening && !paused) try { rec.start(); } catch {} };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { addLog("ERROR", "Microphone permission denied"); wantListening = false; $("mic").classList.remove("on"); } };
+  try { rec.start(); } catch {}
+}
+function pauseRecognition() { paused = true; try { rec && rec.abort(); } catch {} }
+function resumeRecognition() { paused = false; if (wantListening && rec) setTimeout(() => { try { rec.start(); } catch {} }, 250); }
+
+function toggleMic() {
+  wantListening = !wantListening; $("mic").classList.toggle("on", wantListening);
+  if (wantListening) { startRec(); addLog("CORE", "Listening for wake word"); } else { try { rec && rec.abort(); } catch {} setState("idle"); }
+}
+$("mic").onclick = toggleMic;
+
+// hold Space to talk (no wake word needed)
+addEventListener("keydown", (e) => {
+  if (document.activeElement === $("input")) return;
+  if (e.code === "KeyF") document.documentElement.requestFullscreen?.();
+  if (e.code === "Space" && !e.repeat) { e.preventDefault(); if (!wantListening) toggleMic(); pttBuffer = ""; setState("listening"); }
+});
+addEventListener("keyup", (e) => {
+  if (e.code === "Space" && pttBuffer !== null) {
+    const t = pttBuffer; pttBuffer = null;
+    setTimeout(() => { if (t.trim()) send(t); else if (state === "listening") setState("idle"); }, 400);
+  }
+});
+
+// Start listening automatically (the browser will ask for mic permission once)
+window.addEventListener("load", () => setTimeout(() => { if (SR) toggleMic(); }, 600));
+</script>
+</body>
+</html>
