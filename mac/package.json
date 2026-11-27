@@ -1,8 +1,8 @@
 {
   "name": "jarvis-mac",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "J.A.R.V.I.S. for macOS: voice assistant with an animated orb UI, powered by Claude",
+  "description": "J.A.R.V.I.S. for macOS: free voice assistant with an animated orb UI",
   "type": "module",
   "main": "server.mjs",
   "scripts": {
@@ -11,8 +11,5 @@
   },
   "engines": {
     "node": ">=18"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0"
   }
 }

@@ -16,8 +16,7 @@ fi
 
 NODE="$(command -v node || true)"
 [ -z "$NODE" ] && { echo "Node.js not found. Install it first: brew install node"; exit 1; }
-[ -f "$DIR/.env" ] || { echo "Create $DIR/.env first (copy .env.example and add your ANTHROPIC_API_KEY)."; exit 1; }
-[ -d "$DIR/node_modules" ] || (cd "$DIR" && npm install)
+[ -f "$DIR/.env" ] || { echo "Create $DIR/.env first (copy .env.example and add your free GROQ_API_KEY)."; exit 1; }
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Jarvis"
 
 cat > "$PLIST" <<PLIST

@@ -2,4 +2,4 @@
 
 J.A.R.V.I.S. assistant.
 
-- [`mac/`](mac/) — MacBook version: voice-controlled orb UI powered by Claude. See [mac/README.md](mac/README.md).
+- [`mac/`](mac/) — MacBook version: free, hands-free voice assistant with an orb UI. See [mac/README.md](mac/README.md).

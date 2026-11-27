@@ -1,7 +1,12 @@
-// J.A.R.V.I.S. for macOS
-// A local server that gives the browser UI a brain (Claude), a voice (macOS `say`) and hands (macOS automation).
-//   npm install && npm start      -> opens the Jarvis window, mic on, listening for "Jarvis"
+// J.A.R.V.I.S. for macOS: 100% free
+// A local server that gives the browser UI a brain (a free AI model), a voice (macOS `say`) and hands (macOS automation).
+//   npm start                     -> opens the Jarvis window, mic on, listening for "Jarvis"
 //   ./install-autostart.sh        -> starts Jarvis automatically every time you log in
+//
+// Brains (set JARVIS_PROVIDER in .env):
+//   groq   (default) free account at console.groq.com, no credit card. Fast, runs in the cloud.
+//   ollama runs AI models on your own Mac. No account, no key, works offline. Install from ollama.com.
+// No npm packages needed: just Node.js.
 
 import http from "node:http";
 import fs from "node:fs";
@@ -9,7 +14,6 @@ import os from "node:os";
 import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import Anthropic from "@anthropic-ai/sdk";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,14 +26,35 @@ if (fs.existsSync(envFile)) {
   }
 }
 
+const PROVIDERS = {
+  groq: {
+    base: "https://api.groq.com/openai/v1",
+    key: () => process.env.GROQ_API_KEY,
+    model: "openai/gpt-oss-120b",
+    vision: "qwen/qwen3.8-27b",
+    buildTokens: 6500, // free plan: 8,000 tokens per minute per model
+    extra: { reasoning_effort: "low" },
+  },
+  ollama: {
+    base: (process.env.OLLAMA_HOST || "http://localhost:11434") + "/v1",
+    key: () => "ollama",
+    model: "qwen3:8b",
+    vision: "qwen2.5vl:7b",
+    buildTokens: 16000,
+    extra: {},
+  },
+};
+const PROVIDER_NAME = (process.env.JARVIS_PROVIDER || "groq").toLowerCase();
+const PROVIDER = PROVIDERS[PROVIDER_NAME] || PROVIDERS.groq;
+const MODEL = process.env.JARVIS_MODEL || PROVIDER.model;
+const VISION_MODEL = process.env.JARVIS_VISION_MODEL || PROVIDER.vision;
+const BUILD_TOKENS = Number(process.env.JARVIS_BUILD_MAX_TOKENS || PROVIDER.buildTokens);
+
 const PORT = Number(process.env.JARVIS_PORT || 7777);
-const MODEL = process.env.JARVIS_MODEL || "claude-opus-5-5";
 const USER_NAME = process.env.JARVIS_USER_NAME || "sir";
 const HOME_DIR = path.join(os.homedir(), "Jarvis");
 const PROJECTS_DIR = process.env.JARVIS_PROJECTS_DIR || path.join(HOME_DIR, "projects");
 const IS_MAC = process.platform === "darwin";
-
-const client = new Anthropic();
 
 // ---------------------------------------------------------------------------
 // Live event stream to the UI (agent log, orb state, build progress, voice)
@@ -40,6 +65,75 @@ function emit(type, data = {}) {
   for (const res of listeners) res.write(payload);
 }
 const log = (agent, text) => emit("log", { agent, text });
+
+// ---------------------------------------------------------------------------
+// The brain: any OpenAI-compatible chat endpoint (Groq, Ollama)
+// ---------------------------------------------------------------------------
+class BrainError extends Error {
+  constructor(kind, message) { super(message); this.kind = kind; }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const stripThink = (s) => String(s || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+
+async function chatRequest(body) {
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(`${PROVIDER.base}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${PROVIDER.key() || ""}` },
+        body: JSON.stringify({ ...PROVIDER.extra, ...body }),
+      });
+    } catch (e) {
+      throw new BrainError("offline", e.message);
+    }
+    if (res.status === 429 && attempt < 3) {
+      // Free plan speed limit: wait as long as the server asks, then retry
+      const text = await res.text();
+      const hinted = Number(res.headers.get("retry-after")) || Number((text.match(/try again in ([\d.]+)s/) || [])[1]) || 10;
+      const wait = Math.min(Math.ceil(hinted) + 1, 40);
+      log("CORE", `Free-tier speed limit, waiting ${wait}s`);
+      await sleep(wait * 1000);
+      continue;
+    }
+    if (!res.ok) {
+      const text = await res.text();
+      // Free models occasionally garble a tool call; asking again usually fixes it
+      if (res.status === 400 && /output_parse_failed|tool_use_failed/.test(text) && attempt < 3) continue;
+      const kind = res.status === 401 || res.status === 403 ? "auth" : res.status === 429 ? "rate" : res.status === 404 ? "model" : "api";
+      throw new BrainError(kind, `${res.status} ${text.slice(0, 300)}`);
+    }
+    return res;
+  }
+}
+
+async function chat(body) {
+  const data = await (await chatRequest(body)).json();
+  return data.choices[0];
+}
+
+// Streaming version (for website builds, so the UI can show progress)
+async function chatStream(body, onText) {
+  const res = await chatRequest({ ...body, stream: true });
+  const decoder = new TextDecoder();
+  let buf = "", out = "", finish = null;
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line.startsWith("data:") || line === "data: [DONE]") continue;
+      try {
+        const c = JSON.parse(line.slice(5)).choices?.[0];
+        const t = c?.delta?.content;
+        if (t) { out += t; onText(t); }
+        if (c?.finish_reason) finish = c.finish_reason;
+      } catch {}
+    }
+  }
+  return { text: out, finish };
+}
 
 // ---------------------------------------------------------------------------
 // Process helpers
@@ -56,10 +150,10 @@ const q = (s) => '"' + String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '
 const slug = (s) =>
   String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "project";
 const PERMISSION_HINT =
-  " (If this is a permissions error: System Settings > Privacy & Security > Accessibility / Automation / Screen Recording, allow Terminal or node.)";
+  " (If this is a permissions error: System Settings > Privacy & Security > Accessibility / Automation / Screen Recording, allow node.)";
 
 // ---------------------------------------------------------------------------
-// Voice out: macOS `say` (no browser autoplay limits; works with the window in the background)
+// Voice out: macOS `say` (free, offline; works with the window in the background)
 // ---------------------------------------------------------------------------
 let VOICE = process.env.JARVIS_VOICE || null;
 let sayQueue = Promise.resolve();
@@ -70,6 +164,7 @@ async function pickVoice() {
   VOICE = ["Daniel", "Arthur", "Oliver", "Serena"].find((v) => new RegExp(`^${v}\\b`, "m").test(r.out)) || "";
 }
 function announce(text) {
+  text = stripThink(text);
   if (!text) return;
   emit("say", { text, serverVoice: IS_MAC });
   if (!IS_MAC) return;
@@ -94,101 +189,31 @@ function stopSpeaking() {
 }
 
 // ---------------------------------------------------------------------------
-// Tools
+// Tools (descriptions kept short: every word costs free-tier tokens)
 // ---------------------------------------------------------------------------
-const obj = (properties, required = Object.keys(properties)) => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
-
-const tools = [
-  {
-    name: "open_app",
-    description: "Open, or bring to the front, a macOS application by name (e.g. 'Safari', 'Spotify', 'Notes', 'Visual Studio Code', 'System Settings').",
-    input_schema: obj({ name: { type: "string" } }),
-  },
-  {
-    name: "quit_app",
-    description: "Quit a running macOS application by name.",
-    input_schema: obj({ name: { type: "string" } }),
-  },
-  {
-    name: "list_running_apps",
-    description: "List the visible applications currently running, and which one is frontmost.",
-    input_schema: obj({}),
-  },
-  {
-    name: "open_url",
-    description:
-      "Open a URL or URL scheme. Websites, Google searches (https://www.google.com/search?q=...), YouTube searches (https://www.youtube.com/results?search_query=...), " +
-      "Spotify searches (spotify:search:QUERY), Maps (maps://?q=...), FaceTime (facetime://...), Mail drafts (mailto:...).",
-    input_schema: obj({ url: { type: "string" } }),
-  },
-  {
-    name: "media_control",
-    description: "Control music playback in Spotify or Apple Music.",
-    input_schema: obj({
-      app: { type: "string", enum: ["Spotify", "Music"] },
-      action: { type: "string", enum: ["play", "pause", "playpause", "next", "previous", "now_playing"] },
-    }),
-  },
-  {
-    name: "set_volume",
-    description: "Set the Mac's output volume from 0 (mute) to 100.",
-    input_schema: obj({ level: { type: "integer", minimum: 0, maximum: 100 } }),
-  },
-  {
-    name: "type_text",
-    description: "Type text into whatever field is focused in the frontmost app, as if typed on the keyboard. Open/focus the app first.",
-    input_schema: obj({ text: { type: "string" } }),
-  },
-  {
-    name: "press_keys",
-    description:
-      "Press a key or keyboard shortcut in the frontmost app. key is a single character (e.g. 't', 'n', 'w', ',') or one of: " +
-      "return, tab, escape, delete, space, up, down, left, right, home, end, pageup, pagedown. modifiers from: command, option, control, shift. " +
-      "Examples: new tab = key 't' + command; close window = 'w' + command; Spotlight = space + command.",
-    input_schema: obj({
-      key: { type: "string" },
-      modifiers: { type: "array", items: { type: "string", enum: ["command", "option", "control", "shift"] } },
-    }),
-  },
-  {
-    name: "click_menu_item",
-    description: "Click a menu bar item in an app, e.g. app 'Safari', menu 'File', item 'New Private Window'. Brings the app to the front first.",
-    input_schema: obj({ app: { type: "string" }, menu: { type: "string" }, item: { type: "string" } }),
-  },
-  {
-    name: "run_applescript",
-    description:
-      "Run an AppleScript to automate any scriptable app or macOS feature not covered by other tools: Finder windows and folders, Safari/Chrome tabs and page titles, " +
-      "Notes, Reminders, Calendar events, Messages, Mail, window sizing/positioning via System Events, dark mode, Do Not Disturb, screen brightness keys, etc. Returns the script's result.",
-    input_schema: obj({ script: { type: "string" } }),
-  },
-  {
-    name: "look_at_screen",
-    description: "Take a screenshot of the main display and look at it. Use to see what is open, read on-screen content, or check the result of an action.",
-    input_schema: obj({}),
-  },
-  {
-    name: "system_status",
-    description: "Get the current time, date, battery level, CPU load, memory use and uptime of this Mac.",
-    input_schema: obj({}),
-  },
-  {
-    name: "build_website",
-    description:
-      "Build a complete, working website or web app from a description, save it under ~/Jarvis/projects, and open it in the browser. " +
-      "Use whenever the user asks you to build, make, create or clone a website, app, landing page, dashboard or game. " +
-      "Write a rich, specific brief: pages/sections, features, interactions, colour scheme and style.",
-    input_schema: obj({
-      name: { type: "string", description: "Short project name, e.g. 'food delivery app'" },
-      brief: { type: "string", description: "Detailed product and design brief" },
-    }),
-  },
+const obj = (properties, required = Object.keys(properties)) => ({ type: "object", properties, required });
+const TOOL_DEFS = [
+  ["open_app", "Open or bring to front a Mac app by name, e.g. Safari, Spotify, Notes.", obj({ name: { type: "string" } })],
+  ["quit_app", "Quit a running Mac app.", obj({ name: { type: "string" } })],
+  ["list_running_apps", "List open apps and which is frontmost.", obj({})],
+  ["open_url", "Open a URL or URL scheme: websites, https://www.google.com/search?q=..., https://www.youtube.com/results?search_query=..., spotify:search:QUERY, mailto:...", obj({ url: { type: "string" } })],
+  ["media_control", "Control Spotify or Apple Music.", obj({
+    app: { type: "string", enum: ["Spotify", "Music"] },
+    action: { type: "string", enum: ["play", "pause", "playpause", "next", "previous", "now_playing"] },
+  })],
+  ["set_volume", "Set output volume 0-100.", obj({ level: { type: "integer" } })],
+  ["type_text", "Type text into the focused field of the frontmost app.", obj({ text: { type: "string" } })],
+  ["press_keys", "Press a key or shortcut. key: a character or return/tab/escape/delete/space/up/down/left/right. modifiers: command/option/control/shift.", obj(
+    { key: { type: "string" }, modifiers: { type: "array", items: { type: "string" } } }, ["key"])],
+  ["click_menu_item", "Click a menu bar item, e.g. app Safari, menu File, item New Private Window.", obj({ app: { type: "string" }, menu: { type: "string" }, item: { type: "string" } })],
+  ["run_applescript", "Run AppleScript for anything else scriptable: Finder, Safari tabs, Notes, Reminders, Calendar, Mail, windows, dark mode.", obj({ script: { type: "string" } })],
+  ["look_at_screen", "Screenshot the display and ask a vision model about it.", obj({ question: { type: "string" } })],
+  ["system_status", "Time, date, battery, CPU, memory.", obj({})],
+  ["build_website", "Build a complete website/web app from a brief, save to ~/Jarvis/projects and open it. Use for any build/make/create/clone a site or app request.", obj({
+    name: { type: "string" }, brief: { type: "string", description: "Sections, features, interactions, colours, style" },
+  })],
 ];
+const tools = TOOL_DEFS.map(([name, description, parameters]) => ({ type: "function", function: { name, description, parameters } }));
 
 const KEY_CODES = { return: 36, enter: 36, tab: 48, space: 49, delete: 51, escape: 53, left: 123, right: 124, down: 125, up: 126, home: 115, end: 119, pageup: 116, pagedown: 121 };
 
@@ -221,7 +246,7 @@ async function runTool(name, input) {
       log("MEDIA", `${input.app}: ${input.action}`);
       if (input.action === "now_playing")
         return res(await osa(`tell application ${q(input.app)} to return (name of current track) & " by " & (artist of current track)`));
-      const verb = { play: "play", pause: "pause", playpause: "playpause", next: "next track", previous: "previous track" }[input.action];
+      const verb = { play: "play", pause: "pause", playpause: "playpause", next: "next track", previous: "previous track" }[input.action] || "playpause";
       return res(await osa(`tell application ${q(input.app)} to ${verb}`), "Done.");
     }
     case "set_volume": {
@@ -230,10 +255,10 @@ async function runTool(name, input) {
       return res(await osa(`set volume output volume ${level}`), `Volume set to ${level}%.`);
     }
     case "type_text":
-      log("KEYBOARD", `Typing ${input.text.length} chars`);
+      log("KEYBOARD", `Typing ${String(input.text).length} chars`);
       return res(await osa(`tell application "System Events" to keystroke ${q(input.text)}`), "Typed.");
     case "press_keys": {
-      const mods = (input.modifiers || []).map((m) => `${m} down`);
+      const mods = (input.modifiers || []).filter((m) => ["command", "option", "control", "shift"].includes(m)).map((m) => `${m} down`);
       const using = mods.length ? ` using {${mods.join(", ")}}` : "";
       const k = String(input.key).toLowerCase();
       const action = KEY_CODES[k] !== undefined ? `key code ${KEY_CODES[k]}` : `keystroke ${q(input.key)}`;
@@ -249,20 +274,28 @@ async function runTool(name, input) {
         "Clicked."
       );
     case "run_applescript":
-      log("SCRIPT", input.script.split("\n")[0].slice(0, 70));
+      log("SCRIPT", String(input.script).split("\n")[0].slice(0, 70));
       return res(await osa(input.script));
     case "look_at_screen": {
       log("VISION", "Looking at the screen");
       const file = path.join(os.tmpdir(), `jarvis-screen-${Date.now()}.jpg`);
       const r = await run("screencapture", ["-x", "-t", "jpg", file]);
       if (!r.ok || !fs.existsSync(file)) return `Screenshot failed: ${r.out}${PERMISSION_HINT}`;
-      await run("sips", ["-Z", "1568", file]);
+      await run("sips", ["-Z", "1280", file]);
       const data = fs.readFileSync(file).toString("base64");
       fs.unlinkSync(file);
-      return [
-        { type: "image", source: { type: "base64", media_type: "image/jpeg", data } },
-        { type: "text", text: "Screenshot of the main display (the Jarvis window may be visible)." },
-      ];
+      const choice = await chat({
+        model: VISION_MODEL,
+        max_tokens: 700,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "text", text: `${input.question || "What is on this screen?"}\nAnswer concisely and factually: name the apps/windows, key text, and buttons relevant to the question. Ignore the dark J.A.R.V.I.S. orb window if visible.` },
+            { type: "image_url", image_url: { url: `data:image/jpeg;base64,${data}` } },
+          ],
+        }],
+      });
+      return stripThink(choice.message.content) || "I couldn't make out the screen.";
     }
     case "system_status":
       return JSON.stringify(await systemStatus());
@@ -287,15 +320,13 @@ async function systemStatus() {
     date: now.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
     battery,
     cpu_load_1m: Number(os.loadavg()[0].toFixed(2)),
-    cpus: os.cpus().length,
     memory_used_percent: Math.round(((total - free) / total) * 100),
     uptime_hours: Number((os.uptime() / 3600).toFixed(1)),
-    host: os.hostname(),
   };
 }
 
 // ---------------------------------------------------------------------------
-// The "swarm" builder: Claude writes a full single-file web app
+// The "swarm" builder: the AI writes a full single-file web app
 // ---------------------------------------------------------------------------
 async function buildWebsite(name, brief) {
   const dir = path.join(PROJECTS_DIR, `${slug(name)}-${Date.now().toString(36)}`);
@@ -306,21 +337,6 @@ async function buildWebsite(name, brief) {
   log("ARCHITECT", `Planning "${name}"`);
   log("DESIGNER", "Choosing layout, palette and typography");
 
-  const stream = client.beta.messages.stream({
-    model: MODEL,
-    max_tokens: 64000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium" },
-    system:
-      "You are an elite front-end engineer and product designer. Produce ONE complete, production-quality, self-contained " +
-      "index.html (inline CSS and JS; no build step; images via https://images.unsplash.com/ URLs or inline SVG/emoji; " +
-      "fonts via Google Fonts allowed). It must be fully responsive, polished, and genuinely interactive (working navigation, " +
-      "cart/state, filters, modals, etc. as the brief implies) using realistic sample data. Use original branding: do not " +
-      "copy another company's logo or trademarked name. Output only the HTML document, starting with <!doctype html>.",
-    messages: [{ role: "user", content: `Project: ${name}\n\nBrief:\n${brief}` }],
-  });
-
   let chars = 0, nextMark = 0, phase = 0;
   const phases = [
     ["CODER-1", "Writing page structure"],
@@ -329,94 +345,103 @@ async function buildWebsite(name, brief) {
     ["DATA", "Generating sample content"],
     ["REVIEWER", "Polishing details"],
   ];
-  stream.on("text", (t) => {
-    chars += t.length;
-    if (chars >= nextMark) {
-      emit("build", { stage: "progress", chars });
-      if (phase < phases.length && chars > phase * 6000 + 500) log(...phases[phase++]);
-      nextMark = chars + 1500;
+  const { text, finish } = await chatStream(
+    {
+      model: MODEL,
+      max_tokens: BUILD_TOKENS,
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are an elite front-end engineer and designer. Output ONE complete, self-contained index.html (inline CSS and JS, no build step, " +
+            "images from https://images.unsplash.com/ URLs or emoji/inline SVG, Google Fonts allowed). Responsive, polished, and genuinely interactive " +
+            "(working navigation, cart/state, filters, modals as the brief implies) with realistic sample data. Use original branding, not another company's " +
+            `logo or trademarked name. Write compact code: the whole file must fit in about ${Math.round(BUILD_TOKENS * 0.85)} tokens and must end with </html>. ` +
+            "Output only the HTML, starting with <!doctype html>.",
+        },
+        { role: "user", content: `Project: ${name}\n\nBrief:\n${brief}` },
+      ],
+    },
+    (t) => {
+      chars += t.length;
+      if (chars >= nextMark) {
+        emit("build", { stage: "progress", chars });
+        if (phase < phases.length && chars > phase * 4000 + 400) log(...phases[phase++]);
+        nextMark = chars + 1200;
+      }
     }
-  });
+  );
 
-  const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") {
-    emit("build", { stage: "error" });
-    return "The build was declined by the model's safety system.";
-  }
-  let html = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  const fenced = html.match(/```(?:html)?\s*([\s\S]*?)```/i);
-  if (fenced) html = fenced[1];
+  let html = stripThink(text);
+  const fenced = html.match(/```(?:html)?\s*([\s\S]*?)(?:```|$)/i);
+  if (fenced && !/^\s*<!doctype/i.test(html)) html = fenced[1];
   const start = html.search(/<!doctype html|<html/i);
   if (start > 0) html = html.slice(start);
-  if (msg.stop_reason === "max_tokens") log("REVIEWER", "Output hit the length limit; result may be truncated");
+  if (!html.trim()) {
+    emit("build", { stage: "error" });
+    return "The build produced no code.";
+  }
+  if (finish === "length") log("REVIEWER", "Hit the free-tier length limit; page may be cut short");
 
   fs.writeFileSync(file, html);
   log("DEPLOY", `Saved ${file}`);
   emit("build", { stage: "done", file, url: `/projects/${path.basename(dir)}/index.html` });
   if (IS_MAC) await run("open", [file]);
-  return `Built and opened ${name}. File: ${file} (${Math.round(html.length / 1024)} KB).`;
+  return `Built and opened ${name} (${Math.round(html.length / 1024)} KB)${finish === "length" ? ", though it was cut short by the length limit" : ""}.`;
 }
 
 // ---------------------------------------------------------------------------
-// Conversation with Claude (manual tool loop, append-only history)
+// Conversation (tool loop)
 // ---------------------------------------------------------------------------
-const SYSTEM = `You are J.A.R.V.I.S., the personal AI assistant running on the user's MacBook: a calm, witty, loyal British butler-engineer.
-Address the user as "${USER_NAME}". The user is hands-free: they speak to you and cannot see or touch the keyboard, so you do the clicking and typing.
-Your replies are SPOKEN ALOUD by text-to-speech, so:
-- Keep them short: one or two sentences, natural speech, no markdown, no lists, no emoji, never read out URLs or file paths.
-- Be confident and a little dry-humoured ("No big deal, ${USER_NAME}.").
-- When a task needs tools, say one short line first, then act. Afterwards, report the outcome in one line.
-
-Operating the Mac:
-- Prefer the most direct tool: open_app / open_url / media_control / click_menu_item / press_keys, and run_applescript for anything scriptable.
-- For multi-step tasks inside an app (e.g. "open Notes and write a note", "open a new Safari tab and go to Gmail", "reply in this window"), chain the steps yourself. After an action whose effect you can't be sure of, use look_at_screen to check before continuing.
-- Give apps a moment after opening them (use "delay 1" in AppleScript if needed) before typing into them.
-- Before anything irreversible or outward-facing (sending a message or email, deleting files, purchases, quitting an app with unsaved work, posting anything), say exactly what you're about to do and ask "Shall I go ahead?" and wait for a yes.
-- If a tool reports a permissions error, tell the user which macOS permission to allow, in one sentence.
-- If something isn't possible, say so plainly instead of pretending.`;
+const SYSTEM = `You are J.A.R.V.I.S., the AI assistant on the user's MacBook: a calm, witty, loyal British butler-engineer. Call the user "${USER_NAME}".
+The user is hands-free: they speak, you do the clicking and typing. Your replies are spoken aloud, so use one or two short natural sentences, no markdown, lists, emoji, URLs or file paths.
+Be confident with a dry wit ("No big deal, ${USER_NAME}."). If the task needs tools, call them directly; after they finish, report the outcome in one line.
+For tasks inside apps, chain the steps yourself; use look_at_screen to check when unsure. Give apps a moment to open (AppleScript "delay 1") before typing.
+Before anything irreversible or outward-facing (sending messages or email, deleting files, purchases, posting), say what you will do and ask "Shall I go ahead?".
+If a tool reports a permissions error, tell the user which macOS permission to allow. Never pretend something worked.`;
 
 let history = [];
 let busy = false;
 
+function trimHistory() {
+  // Keep requests small for the free tier: last ~14 messages, starting at a user message
+  if (history.length <= 14) return;
+  history = history.slice(-14);
+  while (history.length && history[0].role !== "user") history.shift();
+}
+
 async function converse(userText) {
-  // Start a fresh conversation once it gets long (screenshots are large); never edit past turns.
-  if (history.length > 40) history = [];
   history.push({ role: "user", content: userText });
-  for (let turn = 0; turn < 15; turn++) {
+  trimHistory();
+  for (let turn = 0; turn < 12; turn++) {
     emit("state", { state: "thinking" });
-    const response = await client.beta.messages.create({
+    const choice = await chat({
       model: MODEL,
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low" },
-      system: SYSTEM,
+      max_tokens: 1200,
+      messages: [{ role: "system", content: SYSTEM }, ...history],
       tools,
-      messages: history,
+      tool_choice: "auto",
     });
-    history.push({ role: "assistant", content: response.content });
+    const msg = choice.message;
+    const calls = msg.tool_calls || [];
+    // Store only the standard fields (drop provider-specific extras like "reasoning")
+    history.push({ role: "assistant", content: msg.content || "", ...(calls.length ? { tool_calls: calls } : {}) });
 
-    if (response.stop_reason === "refusal") {
-      announce(`I'm afraid I can't help with that one, ${USER_NAME}.`);
-      break;
-    }
-    const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join(" ").trim();
-    if (text) announce(text);
-    if (response.stop_reason !== "tool_use") break;
+    if (msg.content) announce(msg.content);
+    if (!calls.length) break;
 
-    const results = [];
-    for (const b of response.content.filter((b) => b.type === "tool_use")) {
-      // run sequentially: UI automation steps depend on order
-      emit("state", { state: "working", tool: b.name });
+    for (const c of calls) {
+      emit("state", { state: "working", tool: c.function.name });
+      let out;
       try {
-        const out = await runTool(b.name, b.input);
-        results.push({ type: "tool_result", tool_use_id: b.id, content: out });
+        out = String(await runTool(c.function.name, JSON.parse(c.function.arguments || "{}")));
       } catch (e) {
-        log("ERROR", `${b.name}: ${e.message}`);
-        results.push({ type: "tool_result", tool_use_id: b.id, content: `Error: ${e.message}`, is_error: true });
+        log("ERROR", `${c.function.name}: ${e.message}`);
+        if (e instanceof BrainError && e.kind !== "api") throw e;
+        out = `Error: ${e.message}`;
       }
+      history.push({ role: "tool", tool_call_id: c.id, content: out.slice(0, 6000) });
     }
-    history.push({ role: "user", content: results });
   }
   emit("state", { state: "idle" });
 }
@@ -440,6 +465,17 @@ async function readJson(req) {
   let body = "";
   for await (const chunk of req) body += chunk;
   try { return JSON.parse(body || "{}"); } catch { return {}; }
+}
+
+function friendlyError(e) {
+  if (e instanceof BrainError) {
+    if (e.kind === "auth") return "My free AI key isn't working. Please check the Groq key in the dot env file.";
+    if (e.kind === "rate") return "I've hit the free plan's limit for now. Give me a minute.";
+    if (e.kind === "model") return "That AI model isn't available. Please check the model name in the settings.";
+    if (e.kind === "offline")
+      return PROVIDER_NAME === "ollama" ? "I can't reach Ollama. Please make sure the Ollama app is running." : "I can't reach the network right now.";
+  }
+  return "Something went wrong on my end.";
 }
 
 const server = http.createServer(async (req, res) => {
@@ -486,16 +522,11 @@ const server = http.createServer(async (req, res) => {
     } catch (e) {
       console.error(e);
       emit("state", { state: "idle" });
-      const msg =
-        e instanceof Anthropic.AuthenticationError
-          ? "My connection to the Claude API isn't authorised. Please put your API key in the dot env file."
-          : e instanceof Anthropic.RateLimitError
-          ? "I'm being rate limited. Give me a moment."
-          : e instanceof Anthropic.APIConnectionError
-          ? "I can't reach the network right now."
-          : "Something went wrong on my end.";
       log("ERROR", e.message);
-      announce(msg);
+      // Drop the unanswered turn so the next request starts clean
+      while (history.length && history[history.length - 1].role !== "user") history.pop();
+      history.pop();
+      announce(friendlyError(e));
       res.end(JSON.stringify({ ok: false }));
     } finally {
       busy = false;
@@ -530,7 +561,8 @@ async function openWindow(addr) {
 
 server.listen(PORT, "127.0.0.1", async () => {
   const addr = `http://localhost:${PORT}`;
-  console.log(`\n  J.A.R.V.I.S. online at ${addr}  (model: ${MODEL})\n`);
+  console.log(`\n  J.A.R.V.I.S. online at ${addr}  (brain: ${PROVIDER_NAME} / ${MODEL})\n`);
+  if (PROVIDER_NAME === "groq" && !process.env.GROQ_API_KEY) console.log("  ! GROQ_API_KEY is not set in .env (free key: console.groq.com/keys)\n");
   await pickVoice();
   if (IS_MAC && !process.env.JARVIS_NO_BROWSER) {
     // If a Jarvis window is already open (e.g. after a restart) it reconnects by itself; only open one if none shows up.
