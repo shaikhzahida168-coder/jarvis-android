@@ -50,7 +50,7 @@ Song files are never committed. Only use tracks you may publish. Without the fil
 
 ## Limits
 - One place so far (`bell_town`). A new place is a new class in `engine/world.py`, added to `PLACES`.
-- Frames render at 720x1280, 24 fps and are scaled to 1080x1920. About 4 s per frame on 4 CPU cores. `--res 1080x1920` in `engine/render.py` renders natively in roughly twice the time.
+- Frames render at 720x1280, 24 fps and are scaled to 1080x1920. About 4 s per frame on 4 CPU cores. `--res 1080x1920` in `engine/render.py` renders natively (2.25x the pixels, time not measured).
 - New actions beyond the pose list and the seven events need code.
 
 ## What came from the "roblox-in-this-town" skill
