@@ -29,7 +29,7 @@ Event shots go on their own line:
 ## Your own music
 Put the track at `stories/<name>/song.wav` and add to `story.json`:
 `"song": {"file": "song.wav", "gain": 0.42, "cues": [["04", 0, "full", 4.48]]}` with full shot ids.
-A cue is: shot id, seconds into the shot, mode (`full`, `low` = muffled, `intro`, `none` = silence), second of the song to start from (leave out to continue).
+A cue is: shot id, seconds into the shot, mode (`full`, `under` = quiet, `low` = muffled, `intro`, `none` = silence), second of the song to start from (leave out to continue).
 Song files are never committed. Only use tracks you may publish. Without the file the built-in music plays.
 
 ## How it works
