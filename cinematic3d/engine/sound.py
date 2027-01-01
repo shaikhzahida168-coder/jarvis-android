@@ -1,4 +1,5 @@
 """All music and effects are synthesised here: free, vocal-free, no licences. 48 kHz stereo."""
+import os, math
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 SR = 48000; rng = np.random.default_rng(1)
@@ -71,6 +72,20 @@ def music(dur, sections):
             b += 1
     return room(out[:int(dur * SR)], 1.4, .25)
 
+def song(tl, path, cues):
+    """Cut the user's own track to the story. cue = [shot id, offset s, mode, song time s or null to continue]; modes full, low (behind a wall), none."""
+    import soundfile as sf
+    from scipy.signal import butter, sosfiltfilt, resample_poly
+    x, sr = sf.read(path, always_2d=True); x = x[:, :2] if x.shape[1] > 1 else np.repeat(x, 2, 1)
+    if sr != SR: g = math.gcd(sr, SR); x = resample_poly(x, SR // g, sr // g, axis=0)
+    x = x / (np.sqrt((x[len(x) // 4:] ** 2).mean()) + 1e-6); low = sosfiltfilt(butter(2, 260, fs=SR, output='sos'), x, axis=0)
+    x = sosfiltfilt(butter(2, 48, 'high', fs=SR, output='sos'), x, axis=0); mid = sosfiltfilt(butter(2, [180, 7000], 'band', fs=SR, output='sos'), x, axis=0); x = np.tanh((x * .62 + mid * 1.1) * .55)   # phone speakers do not play sub bass
+    n = int(tl.dur * SR); out = np.zeros((n, 2)); T0 = {s['id']: s['t0'] for s in tl.shots}; C = [(T0[c[0]] + c[1], c[2], c[3] if len(c) > 3 else None) for c in cues]; pos, prev = 0., 0.
+    for i, (t, m, at) in enumerate(C):
+        pos = at if at is not None else pos + t - prev; prev = t; a, b = int(t * SR), min(n, int((C[i + 1][0] if i + 1 < len(C) else tl.dur) * SR))
+        if m == 'none' or b <= a: continue
+        y = {'full': x, 'low': low * .20, 'intro': x * 2.2}[m]; q = np.take(y, np.arange(int(pos * SR), int(pos * SR) + b - a), axis=0, mode='wrap').copy(); f = min(len(q) // 2, 480); q[:f] *= np.linspace(0, 1, f)[:, None]; f = min(len(q) // 2, 1900); q[-f:] *= np.linspace(1, 0, f)[:, None]; out[a:b] += q
+    return out
 def mix(tl):
     n = int(tl.dur * SR); vo = np.zeros((n, 2)); fx = np.zeros((n, 2))
     def put(dst, x, t0, g):
@@ -83,7 +98,10 @@ def mix(tl):
             x = FX[e[1]](); 
             if len(e) > 3: x = x[:int(e[3] * SR)] * np.minimum(1, (len(x[:int(e[3] * SR)]) - np.arange(len(x[:int(e[3] * SR)]))) / 2400)
             put(fx, x, s['t0'] + e[0], e[2] * .42)
-    mu = music(tl.dur, [[next(s['t0'] for s in tl.shots if s['id'] == k), m] for k, m in tl.st.get('music', [[tl.shots[0]['id'], 'sneaky']])])
-    e = np.convolve(np.abs(vo).max(1), np.ones(4800) / 4800, 'same'); duck = 1 - .55 * np.clip(e / .05, 0, 1); k = .30 / (np.abs(mu).max() + 1e-6)
+    sg = tl.st.get('song'); sp = os.path.join(tl.dir, sg['file']) if sg else ''
+    own = bool(sg) and os.path.exists(sp)
+    if sg and not own: print('song file missing, using the built-in music:', sp)
+    mu = song(tl, sp, sg['cues']) if own else music(tl.dur, [[next(s['t0'] for s in tl.shots if s['id'] == k), m] for k, m in tl.st.get('music', [[tl.shots[0]['id'], 'sneaky']])])
+    e = np.convolve(np.abs(vo).max(1), np.ones(4800) / 4800, 'same'); duck = 1 - (.72 if own else .55) * np.clip(e / .05, 0, 1); k = (sg.get('gain', .2) if own else .30 / (np.abs(mu).max() + 1e-6))
     out = room(vo, .5, .05) + room(fx, 1.0, .14) * (1 - .25 * np.clip(e / .05, 0, 1))[:, None] + mu * k * duck[:, None] + np.pad(gusts(tl.dur) * .006, (0, max(0, n - int(tl.dur * SR))))[:n, None]
     return np.tanh(out * 1.15).astype(np.float32)

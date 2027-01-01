@@ -2,3 +2,4 @@ out/
 assets/tex/
 __pycache__/
 stories/_*/
+stories/*/song.*

@@ -26,6 +26,12 @@ One line per sentence, `NAME: text`. The character named in the first narrator l
 Event shots go on their own line:
 `[bell]` bell is struck, `[wake]` mountain opens its eyes, `[wind]` its yawn becomes a storm, `[fly]` army lifts off, `[fall]` army drops, `[sleep]` mountain lies down, `[range]` the mountain range opens its eyes.
 
+## Your own music
+Put the track at `stories/<name>/song.wav` and add to `story.json`:
+`"song": {"file": "song.wav", "gain": 0.42, "cues": [["04", 0, "full", 4.48]]}` with full shot ids.
+A cue is: shot id, seconds into the shot, mode (`full`, `low` = muffled, `intro`, `none` = silence), second of the song to start from (leave out to continue).
+Song files are never committed. Only use tracks you may publish. Without the file the built-in music plays.
+
 ## How it works
 | Step | File |
 |---|---|
