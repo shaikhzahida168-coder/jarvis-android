@@ -23,8 +23,8 @@ def locks(tufts, per, k=11, grow=1.12, stray=.05, wave=.25, seed=0, flat=1.0):
     for pts, rad in tufts:
         p, r, L = _resample(np.array([tuple(q) for q in pts], float), np.broadcast_to(np.asarray(rad, float), (len(pts),)), k); a, b = _frames(p)
         ang = rng.uniform(0, 2 * np.pi, per); q = rng.uniform(.25, 1, per) ** .5 * grow; fly = rng.random(per) < stray; q = np.where(fly, q * rng.uniform(1.2, 2.0, per), q); u = np.linspace(0, 1, k)
-        tw = rng.normal(0, .5, per) + .5; an = ang[:, None] + tw[:, None] * u[None] * 1.6; w = r[None] * q[:, None]; w = w + (fly[:, None] * u[None] ** 2 * .018)
-        ph = rng.uniform(0, 6.28, (per, 2)); am = wave * r.max() * rng.uniform(.2, 1, per)[:, None] * u[None]; f = rng.uniform(5, 9, per)[:, None]
+        tw = rng.normal(0, .5, per) + .5; an = ang[:, None] + tw[:, None] * u[None] * 1.6; w = r[None] * q[:, None]; w = w + (fly[:, None] * u[None] ** 1.6 * .030)
+        ph = rng.uniform(0, 6.28, (per, 2)); am = wave * r.max() * rng.uniform(.2, 1, per)[:, None] * u[None]; f = rng.uniform(5, 13, per)[:, None]
         x = w * np.cos(an) + am * np.sin(u[None] * f + ph[:, :1]); y = (w * np.sin(an)) * flat + am * np.cos(u[None] * f * .9 + ph[:, 1:])
         cut = rng.uniform(.80, 1.03, per); base = np.stack([[np.interp(u * c, u, p[:, i]) for i in range(3)] for c in cut]).transpose(0, 2, 1)
         out.append(base + x[..., None] * a[None] + y[..., None] * b[None])

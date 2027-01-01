@@ -92,7 +92,7 @@ class Character:
 
     def _head(s, o, rng, trim, armor):
         n = s.name; hd = s.head; big = o.get('face') == 'big'; HW, HD, HH = (.60, .54, .56) if not big else (.62, .56, .66); fy = -HD / 2; s.fy = fy
-        b = Build(); b.add(blob(HW, HD, HH, 3.6, 16, (lambda x, y, z: (x * (1 - .22 * z + (.10 if z < -.1 else 0) * (-z - .1) * 6), y, z)) if big else None), s.skin, T((0, 0, .28)))
+        b = Build(); b.add(blob(HW, HD, HH, 3.6, 16 if big else 44, (lambda x, y, z: (x * (1 - .22 * z + (.10 if z < -.1 else 0) * (-z - .1) * 6), y, z)) if big else (lambda x, y, z: (x, y - (.011 * math.exp(-(((abs(x) - .125) / .062) ** 4 + ((z + .012) / .062) ** 4)) + .006 * math.exp(-((x / .035) ** 2 + ((z + .075) / .04) ** 2)) if y < -.1 else 0), z))), s.skin, T((0, 0, .28)))      # closed eyes and a small nose are shaped into the face
         for k in (1, -1): b.add(blob(.07, .12, .15, 2.4, 7), s.skin, T((k * HW * .5, .01, .27)))
         if big:
             b.add(blob(.15, .17, .15, 2.1, 10), mat('nose_' + n, tuple(c * q for c, q in zip(o.get('skin'), (1.05, .74, .66))), .42, sss=.16), T((0, fy - .05, .225)))
@@ -100,14 +100,14 @@ class Character:
         white = mat('eyewhite', (.80, .76, .71), .32, wear=.10); black = mat('pupil', (.004, .004, .005), .2, wear=0); ec = o.get('eyes', (.05, .30, .22))
         dark = mat('lipline', (.10, .028, .022), .55, wear=.2); lashm = mat('lash', (.055, .022, .016), .6); nr = np.random.default_rng(31); brow = mat('brow_' + n, o.get('brow', (.05, .02, .01)), .6)
         s.ex = .135 if not big else .125; s.ez = .27 if not big else .36; s.ew, s.eh = (.15, .15) if not big else (.17, .185); dep = .035 if not big else .10; s.dep = dep
-        s.eye, s.iris, s.lid, s.lash, s.brow, s.cor = {}, {}, {}, {}, {}, {}
+        s.eye, s.iris, s.lid, s.lash, s.brow, s.cor, s.ball = {}, {}, {}, {}, {}, {}, {}
         for side, k in (('L', 1), ('R', -1)):
             e = s.eye[side] = empty(n + 'eye' + side, hd, T((k * s.ex, fy + .006, s.ez)))
-            one(n + 'ew' + side, blob(s.ew, dep, s.eh, 2.2, 14), white, parent=e); s.cor[side] = one(n + 'co' + side, blob(s.ew * .985, dep + .022, s.eh * .985, 2.1, 16), cornea(), parent=e)
+            s.ball[side] = one(n + 'ew' + side, blob(s.ew, dep, s.eh, 2.2, 14), white, parent=e); s.cor[side] = one(n + 'co' + side, blob(s.ew * .985, dep + .022, s.eh * .985, 2.1, 16), cornea(), parent=e)
             i = s.iris[side] = empty(n + 'ir' + side, e); q = .102 if not big else .086; b = Build(); iris = iris_mat('iris_' + n, ec, q)
             b.add(blob(q, .010, q, 2, 14), iris, T((0, -dep * .5 - .001, 0))); b.add(blob(q * .44, .012, q * .44, 2, 10), black, T((0, -dep * .5 - .0015, 0))); b.obj(n + 'irm' + side, i)
             s.lid[side] = empty(n + 'lid' + side, e, T((0, 0, s.eh / 2))); lw = s.ew * 1.08
-            one(n + 'lidm' + side, blob(lw, dep + .036, 1, 2.5, 14), mat('lid_' + n, tuple(c * q for c, q in zip(o.get('skin'), (.90, .74, .68))), .5, photo=False, wear=.25), T((0, -.0, -.5)), parent=s.lid[side])
+            one(n + 'lidm' + side, blob(lw, dep + .036, 1, 2.5, 14), mat('lid_' + n, tuple(c * q for c, q in zip(o.get('skin'), (.92, .71, .61))), .5, photo=False, wear=.3), T((0, -.0, -.5)), parent=s.lid[side])
             s.lash[side] = empty(n + 'lash' + side, e); one(n + 'lam' + side, tube([(-lw * .53, 0, -.008), (-lw * .25, -.012, .003), (lw * .25, -.012, .003), (lw * .53, 0, -.008)], [.002, .0042, .0042, .002], 8), lashm, T((0, -dep * .5 - .015, 0)), parent=s.lash[side]); m_ = 120; v_ = np.linspace(-1, 1, m_) + nr.normal(0, .012, m_); L_ = (.026 if not big else .022) * (1 - .35 * v_ ** 2) * nr.uniform(.7, 1.1, m_); u_ = np.linspace(0, 1, 6); P_ = np.zeros((m_, 6, 3)); P_[..., 0] = (v_ * lw * .52)[:, None] + (v_ * .5 + nr.normal(0, .12, m_))[:, None] * L_[:, None] * u_; P_[..., 1] = -dep * .5 - .016 + .012 * (v_ ** 2)[:, None] - L_[:, None] * u_ * .85; P_[..., 2] = -.008 * (v_ ** 2)[:, None] + L_[:, None] * (-.55 * u_ + .75 * u_ ** 2); curves(n + 'lash' + side, P_, .0011, hair('lashhair', (.018, .010, .008), .4, .2), s.lash[side], .15)
             s.brow[side] = empty(n + 'br' + side, hd); g = []; bm = hair('browh_' + n, tuple(GINGER(o.get('brow', (.05, .02, .01)))), .4)
             for q in range(26 if big else 15):
@@ -164,7 +164,7 @@ class Character:
         for sd, k in (('L', 1), ('R', -1)):
             top = min(1, max(.03, f('lid', .2) if sd == 'L' else f('lidR', f('lid', .2)))); eh = s.eh
             s.eye[sd].matrix_basis = T((k * s.ex, s.fy + .006, s.ez)) @ S(es, 1, es); s.iris[sd].matrix_basis = T((gx * .03, 0, gz * .03 - .008)) @ S(f('iris', 1.), 1, f('iris', 1.))
-            hide(s.iris[sd], top > .8); hide(s.cor[sd], top > .8); s.lid[sd].matrix_basis = T((0, 0, eh * .56)) @ S(1, .62 if top > .8 else .8, max(.001, eh * 1.12 * top)); zl = eh * (.56 - 1.12 * top); s.lash[sd].matrix_basis = T((0, s.dep * .5 * (1 - math.sqrt(max(0, 1 - min(1, abs(zl) / (eh * .56)) ** 2))) , zl))
+            hide(s.iris[sd], top > .8); hide(s.cor[sd], top > .8); hide(s.ball[sd], top > .8 and s.dep < .05); hide(s.lid[sd], top > .8 and s.dep < .05); s.lid[sd].matrix_basis = T((0, 0, eh * .56)) @ S(1, .8, max(.001, eh * 1.12 * top)); zl = eh * (.56 - 1.12 * top); s.lash[sd].matrix_basis = T((0, s.dep * .5 * (1 - math.sqrt(max(0, 1 - min(1, abs(zl) / (eh * .56)) ** 2))) , zl))
             s.brow[sd].matrix_basis = T((k * s.ex * 1.03, s.fy - .022 - (s.dep * .35 if s.dep > .05 else 0), s.ez + .118 * (1 if s.dep < .05 else 1.18) + f('brow', 0.) * (.05 if s.dep < .05 else .026) + (f('browone', 0) * .04 if sd == 'L' else 0))) @ R('Y', -k * f('angry', 0.) * 24)
         mo = f('mouth', 0.); ww = f('mwide', 1.); s.mopen.matrix_basis = S(ww * (.6 + .4 * min(1, mo * 2)), 1, max(.001, mo)); hide(s.mopen, mo < .06)
         kind = 'smile' if f('smile', 0) > .3 else 'frown' if f('smile', 0) < -.3 else 'flat'
@@ -195,5 +195,5 @@ def beard_mesh(name, parent, col, fy=-.28, rng=None):
             o = (q - 2.5) * .016; st.append((bez((k * .012, fy - .075 - abs(o) * .5, .135 + o), (k * .15, fy - .15, .13 + o), (k * .30, fy - .07, .02 + o * 1.3), (k * .40, fy - .05, .19 + o * .5), 12), [.016, .024, .029, .031, .031, .029, .026, .022, .017, .012, .007, .002]))
     for p, r in g: b.add(tube(p, [x * .62 for x in r], 7, up=(0, 1, 0)), core)
     for p, r in st: b.add(tube(p, [x * .6 for x in r], 7, up=(0, 1, 0)), core)
-    hm = hair('beardhair', GINGER(col)); curves(name + 'h', locks(g, 170, 13, wave=.34, seed=1, stray=.06), .0009, hm, parent, .25); curves(name + 's', locks(st, 260, 11, wave=.2, seed=2, stray=.05), .0009, hm, parent, .25)
+    hm = hair('beardhair', GINGER(col)); curves(name + 'h', locks(g, 180, 16, wave=.75, seed=1, stray=.16, grow=1.2), .0009, hm, parent, .25); curves(name + 's', locks(st, 280, 14, wave=.5, seed=2, stray=.13, grow=1.2), .0009, hm, parent, .25)
     return b.obj(name, parent)
