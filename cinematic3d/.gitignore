@@ -3,3 +3,5 @@ assets/tex/
 __pycache__/
 stories/_*/
 stories/*/song.*
+assets/pbr/
+assets/sim/

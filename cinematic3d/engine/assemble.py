@@ -34,15 +34,16 @@ def main(story, frames, out):
         if 'start' not in l: continue
         c = l['caps']; cut = min([s['t0'] + s['n'] / FPS for s in tl.shots if s['t0'] <= l['start'] + .01 < s['t0'] + s['n'] / FPS] + [1e9])
         for i, (o, t) in enumerate(c): caps.append((l['start'] + o, l['start'] + (c[i + 1][0] if i + 1 < len(c) else max(l['len'], min(l['len'] + .28, cut - l['start']))), caption(t, l['who']), l['who'], len(t)))
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .42 * np.clip(np.hypot((xx - W / 2) / W * 1.05, (yy - H / 2) / H * 1.1) - .28, 0, 1)[..., None] ** 1.2; rng = np.random.default_rng(0); grain = rng.normal(0, 1.5, (8, H, W, 1)).astype(np.float32)
-    flashes = [(s['t0'] + s['flash'], 1.) for s in tl.shots if 'flash' in s]
-    hits = {round((s['t0'] + h[0]) * FPS) + k: (k, h[1:]) for s in tl.shots for h in s.get('impact', []) for k in (0, 1)}
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .30 * np.clip(np.hypot((xx - W / 2) / W * 1.05, (yy - H / 2) / H * 1.1) - .28, 0, 1)[..., None] ** 1.2; rng = np.random.default_rng(0); grain = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), .75) for _ in range(8)])[..., None] * 3.4; comic = tl.st.get('comic', False)      # drawn impact frames and coloured flashes only if the story asks for that style
+    flashes = [(s['t0'] + s['flash'], 1.) for s in tl.shots if 'flash' in s and comic]
+    hits = {round((s['t0'] + h[0]) * FPS) + k: (k, h[1:]) for s in tl.shots for h in s.get('impact', []) for k in (0, 1) if comic}
     def fr(f):
         im = cv2.imread(f'{frames}/%05d.jpg' % f); t = f / FPS
-        im = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4).astype(np.float32); im += (im - cv2.GaussianBlur(im, (0, 0), 1.6)) * .55
-        sm = cv2.resize(im, (W // 4, H // 4), interpolation=cv2.INTER_AREA); br = np.clip(sm - 165, 0, 255) * 1.0; bl = cv2.GaussianBlur(br, (0, 0), 7) * .55 + cv2.GaussianBlur(br, (0, 0), 26) * .5; im += cv2.resize(bl, (W, H))
-        g = im.mean(2, keepdims=True); im = g + (im - g) * 1.20; x = np.clip(im / 255, 0, 1); x = x + .10 * (x - .5) * (1 - np.abs(2 * x - 1)) * 2; L = x.mean(2, keepdims=True)
-        x = x * (1.05 + np.array([.05, .0, -.03], np.float32) * (1 - L) + np.array([-.06, .0, .05], np.float32) * L); im = x * 255 * vig + grain[f % 8]
+        im = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4).astype(np.float32); im += (im - cv2.GaussianBlur(im, (0, 0), 1.3)) * .30
+        # film print: soft halation around real highlights, gentle toe and shoulder, slightly muted colour, warm light / cool shade
+        sm = cv2.resize(im, (W // 4, H // 4), interpolation=cv2.INTER_AREA); br = np.clip(sm - 190, 0, 255); im += cv2.resize(cv2.GaussianBlur(br, (0, 0), 5) * np.array([.10, .16, .34], np.float32) + cv2.GaussianBlur(br, (0, 0), 24) * .22, (W, H))
+        x = np.clip(im / 255, 0, 1.15); L = (x @ np.array([.114, .587, .299], np.float32))[..., None]; x = L + (x - L) * (.94 - .22 * np.clip((L - .7) / .3, 0, 1)); x = x + .16 * (x - .42) * np.clip(1 - np.abs(2 * np.clip(x, 0, 1) - 1), 0, 1); x = np.where(x > .82, .82 + (1 - np.exp(-(x - .82) / .18)) * .17, x); x = .012 + x * .988
+        x = x * (1.03 + np.array([.035, .004, -.02], np.float32) * (1 - L) + np.array([-.045, .0, .03], np.float32) * L); im = x * 255 * vig + grain[f % 8] * (1.25 - .7 * np.abs(2 * L - .8))
         if f in hits: im = impact(im, *hits[f])
         for a, k in flashes if f not in hits else []:
             q = t - a

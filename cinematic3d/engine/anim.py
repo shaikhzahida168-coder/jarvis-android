@@ -9,6 +9,7 @@ POSES = {
  'armsup': dict(armL=(160, -24, 0, 20), armR=(160, -24, 0, 20), legL=(0, 12, 0), legR=(0, 12, 0), tpitch=-10, hpitch=-12),
  'windup': dict(grip=75, armL=(158, 0, 26, 50), armR=(162, 10, 14, 56), tyaw=-30, tpitch=-14, hyaw=26, legL=(22, 8, 8), legR=(-20, 10, 12), hip=-.03),
  'strike': dict(grip=160, armL=(138, -8, 22, 4), armR=(138, 2, 10, 4), tyaw=16, tpitch=12, hyaw=-10, hpitch=-16, legL=(34, 8, 22), legR=(-26, 8, 4), hip=-.07),
+ 'recoil': dict(grip=118, armL=(150, -2, 24, 34), armR=(150, 6, 12, 36), tyaw=-8, tpitch=-9, hyaw=10, hpitch=-6, legL=(28, 8, 14), legR=(-24, 10, 8), hip=-.05),
  'carry': dict(armL=(44, 4, 36, 82), armR=(50, 8, 20, 96), legL=(0, 6, 0), legR=(0, 6, 0), tpitch=8),
  'boast': dict(armL=(58, 62, 0, 40), armR=(58, 62, 0, 40), legL=(0, 13, 0), legR=(0, 13, 0), tpitch=-12, hpitch=-8),
  'brace': dict(armL=(84, 20, 20, 76), armR=(84, 20, 20, 76), legL=(36, 8, 26), legR=(-22, 8, 6), tpitch=26, hpitch=-10, hip=-.08),
@@ -30,7 +31,7 @@ FACES = {
  'gloat': dict(lid=.34, angry=.2, brow=.5, smile=1), 'shock': dict(lid=.0, brow=1.3, eye=1.22, iris=.5, angry=-.5, mwide=1.0), 'panic': dict(lid=.0, brow=1.1, eye=1.25, iris=.45, angry=-.9, mwide=1.1), 'timid': dict(lid=.05, brow=.8, eye=1.12, iris=.6, angry=-1., smile=-1, mwide=.7),
 }
 def ease(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
-def back(x, s=1.5): x = min(1, max(0, x)) - 1; return x * x * ((s + 1) * x + s) + 1
+def back(x, s=.55): x = min(1, max(0, x)) - 1; return x * x * ((s + 1) * x + s) + 1
 def lerp(a, b, k):
     if isinstance(a, (tuple, list)): return tuple(lerp(x, y, k) for x, y in zip(a, b))
     return a + (b - a) * k
@@ -44,7 +45,10 @@ def track(keys, t, default=0., fn=ease):
 _D = dict(armL=(0, 8, 0, 10), armR=(0, 8, 0, 10), legL=(0, 3, 0), legR=(0, 3, 0))
 def mixd(a, b, k, dv):
     return {q: lerp(a.get(q, dv(q)), b.get(q, dv(q)), k) for q in set(a) | set(b)}
-def pose_at(keys, t, lib=POSES, dur=.22, fn=back):
+def settle(x, s=.55):
+    """Body move with weight: eases away, arrives a hair past the mark, settles."""
+    return back(ease(x) ** .8, s) if x < 1 else 1.
+def pose_at(keys, t, lib=POSES, dur=.30, fn=settle):
     """keys [[time, name, (blend seconds)]]: snap to the new pose with a small overshoot."""
     cur = None
     for k in keys:
@@ -60,3 +64,10 @@ def walk(P, ph, amp=1.):
     s = math.sin(ph * math.pi); c = math.cos(ph * math.pi); P = dict(P)
     P['legL'] = (34 * s * amp, 6, max(0, -c) * 46 * amp + 4); P['legR'] = (-34 * s * amp, 6, max(0, c) * 46 * amp + 4)
     P['hip'] = P.get('hip', 0) + .05 * abs(c) * amp - .03; P['tyaw'] = P.get('tyaw', 0) + 8 * s; P['troll'] = P.get('troll', 0) + 5 * c; return P
+
+def swing(angle, t, w=8.5, z=.22, n=20, dt=.045):
+    """Loose things on a moving body (beard, cap, cape): exact lag of a damped spring of frequency w (rad/s) when its anchor turns by angle(t), degrees."""
+    out = 0.; prev = angle(t)
+    for j in range(n):
+        q = angle(t - (j + 1) * dt); u = (j + .5) * dt; out -= (prev - q) * math.exp(-z * w * u) * math.cos(w * u); prev = q
+    return out

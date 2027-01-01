@@ -15,7 +15,7 @@ def workers(args, n, threads):
     if bad: sys.exit('render failed:\n' + open(f'/tmp/render_{os.getpid()}_{bad[0]}.log').read()[-1500:])
 def main():
     a = argparse.ArgumentParser(usage=__doc__); a.add_argument('cmd', choices='new stills render film check all'.split()); a.add_argument('name'); a.add_argument('script', nargs='?'); a.add_argument('--quick', action='store_true'); a.add_argument('--shots'); a.add_argument('--no-llm', action='store_true'); a = a.parse_args()
-    d = f'stories/{a.name}'; out = f'out/{a.name}'; fr = out + ('/draft' if a.quick else '/frames'); res, spp = ('360x640', 2) if a.quick else ('720x1280', 4); cores = os.cpu_count() or 2; mp4 = f"{out}/{a.name}{'_draft' if a.quick else ''}.mp4"; os.makedirs(out, exist_ok=True)
+    d = f'stories/{a.name}'; out = f'out/{a.name}'; fr = out + ('/draft' if a.quick else '/frames'); res, spp = ('360x640', 2) if a.quick else ('648x1152', 4); cores = os.cpu_count() or 2; mp4 = f"{out}/{a.name}{'_draft' if a.quick else ''}.mp4"; os.makedirs(out, exist_ok=True)
     if a.cmd == 'new' or (a.cmd == 'all' and a.script):
         if not a.script: sys.exit('give a script file')
         if os.path.exists(d + '/story.json'): sys.exit(f'{d} already exists - choose a new name (approved stories are never overwritten)')

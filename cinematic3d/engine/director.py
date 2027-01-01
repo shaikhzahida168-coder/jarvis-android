@@ -51,8 +51,9 @@ class Director:
     def val(s, v, t):
         if isinstance(v, list) and v and isinstance(v[0], list): return anim.track([(k[0], k[1] if len(k) == 2 else tuple(k[1:])) for k in v], t)
         return tuple(v) if isinstance(v, list) else v
-    def frame(s, f):
-        sh = s.tl.at(f); t = f / FPS; tl = (f - sh['f0']) / FPS; u = (f - sh['f0']) / max(1, sh['n'] - 1); st = {}
+    def frame(s, f, sh=None):
+        """f may be fractional (shutter open / close); sh keeps those moments inside the same shot."""
+        sh = sh or s.tl.at(f); t = f / FPS; tl = (f - sh['f0']) / FPS; u = (f - sh['f0']) / max(1, sh['n'] - 1); st = {}
         for k, v in sh.get('world', {}).items():
             if k in ('fbeard', 'fcrown') and isinstance(v[0], list) and tl < v[0][0]: continue      # appears only when it leaves the head
             st[k] = s.val(v, tl) if k not in ('puff', 'ring', 'hit', 'army') else v
@@ -62,14 +63,18 @@ class Director:
         for n, ch in s.cast.items():
             c = sh.get('cast', {}).get(n); s.hide(ch.root, c is None)
             if c is None: continue
-            P = anim.pose_at(c.get('pose', [[0, 'stand']]), tl, dur=c.get('snap', .22)); F = anim.face_at(c.get('face', [[0, 'neutral']]), tl)
+            P = anim.pose_at(c.get('pose', [[0, 'stand']]), tl, dur=c.get('snap', .30)); F = anim.face_at(c.get('face', [[0, 'neutral']]), tl)
             loc = list(s.val(c.get('at', [0, 0, 0]), tl)); yaw = s.val(c.get('yaw', 0), tl)
             if 'walk' in c: P = anim.walk(P, tl * c['walk'])
             for k in ('hyaw', 'hpitch', 'tilt', 'lean', 'hroll'):
                 if k in c: P[k] = P.get(k, 0) + s.val(c[k], tl)
             tr = s.val(c.get('tremble', 0), tl)
-            if tr: P['hroll'] = P.get('hroll', 0) + tr * 3 * math.sin(t * 52); loc[0] += tr * .012 * math.sin(t * 61); P['tyaw'] = P.get('tyaw', 0) + tr * 1.6 * math.sin(t * 47)
-            if wind: P['hroll'] = P.get('hroll', 0) + wind * 3 * math.sin(t * 19)
+            if tr: P['hroll'] = P.get('hroll', 0) + tr * (1.3 * math.sin(t * 39) + .8 * math.sin(t * 61 + 1)); loc[0] += tr * .005 * math.sin(t * 43); P['tyaw'] = P.get('tyaw', 0) + tr * .8 * math.sin(t * 36)
+            ph = len(n) * 1.7; P['hyaw'] = P.get('hyaw', 0) + 1.1 * math.sin(t * .83 + ph) + .5 * math.sin(t * 1.9 + ph); P['hpitch'] = P.get('hpitch', 0) + .8 * math.sin(t * .61 + ph * 2); P['lean'] = P.get('lean', 0) + .35 * math.sin(t * .47 + ph)      # nobody alive is ever perfectly still
+            def turn(a, b, c=c): return lambda x: (lambda p: p.get(a, 0) + p.get(b, 0))(anim.pose_at(c.get('pose', [[0, 'stand']]), x, dur=c.get('snap', .30)))
+            lagp, lagy = (anim.swing(turn(*k), tl) for k in (('hpitch', 'tpitch'), ('hyaw', 'tyaw'))); step = 3.5 * math.sin(tl * c['walk'] * 2 * math.pi - .9) if 'walk' in c else 0; lagp += step
+            gu = .6 * math.sin(t * 9.1) + .4 * math.sin(t * 14.7 + 1)      # gusts, not a metronome
+            if wind: P['hroll'] = P.get('hroll', 0) + wind * 3 * gu
             if 'gaze' in c: F['gx'], F['gz'] = s.val(c['gaze'], tl)
             bl = (t * .31 + len(n) * .37) % 1                      # natural blink
             if bl < .035 and F.get('lid', 0) > .06 and F.get('lid') < .9: F['lid'] = F['lidR'] = 1.
@@ -77,9 +82,10 @@ class Director:
             if m is not None: F['mouth'] = m * c.get('loud', .6)
             elif 'mouth' in c: F['mouth'] = s.val(c['mouth'], tl)
             ch.pose(P, F, loc, yaw, t, wind)
-            if ch.beard: s.hide(ch.beard, not s.on(c.get('beard', True), tl)); jaw = F.get('mouth', 0) * .05; ch.beard.matrix_basis = T((0, -.01 - wind * .03, -jaw)) @ R('X', -5 * F.get('mouth', 0) - wind * (28 + 8 * math.sin(t * 23)) * (1 if c.get('tug') else 0))
+            if ch.beard: s.hide(ch.beard, not s.on(c.get('beard', True), tl)); jaw = F.get('mouth', 0) * .05; ch.beard.matrix_basis = T((0, -.01 - wind * .03, -jaw)) @ R('X', .45 * max(-14, min(14, lagp)) - 5 * F.get('mouth', 0) - wind * (28 + 8 * gu) * (1 if c.get('tug') else 0)) @ R('Y', .35 * max(-14, min(14, lagy)))
             if ch.crown: s.hide(ch.crown, not s.on(c.get('crown', True), tl))
-            if ch.cap: pull = s.val(c.get('cap', 0), tl); ch.cap.matrix_basis = T((0, .02, .50 - .09 * pull)) @ R('X', -6 + 16 * wind * math.sin(t * 15)) @ R('Z', 7 * wind * math.sin(t * 11)) @ S(1 + .10 * pull)
+            if ch.cap: pull = s.val(c.get('cap', 0), tl); ch.cap.matrix_basis = T((0, .02, .50 - .09 * pull)) @ R('X', -6 + 14 * wind * gu + .12 * max(-25, min(25, lagp))) @ R('Z', 7 * wind * gu + .2 * max(-25, min(25, lagy))) @ S(1 + .10 * pull)
+            if ch.cape: ch.cape.matrix_basis = ch.cape.matrix_basis @ R('X', .6 * max(-20, min(20, lagp))) @ R('Y', .4 * max(-20, min(20, lagy)))
             s.bpy.context.view_layer.update(); h = c.get('hold')
             if h in ('pillow', 'plain'):
                 br = .02 * math.sin(t * 2); M = ch.torso.matrix_world
@@ -88,8 +94,8 @@ class Director:
         # camera
         cm = sh['cam']; pos = Vector(s.val(cm['pos'], u)); look = Vector(s.val(cm.get('look', [0, 0, 1]), u)); fov = s.val(cm.get('fov', 40), u); sk = s.val(cm.get('shake', 0), tl) + cm.get('hand', .006) * 1.0
         jit = lambda a: math.sin(t * 31 * a + a) * .5 + math.sin(t * 17.3 * a + 2 * a) * .5; drift = lambda a: math.sin(t * .9 * a + a * 3)
-        shk = s.val(cm.get('shake', 0), tl); pos = pos + Vector((jit(1), jit(1.13), jit(1.27))) * shk * .12 + Vector((drift(1), 0, drift(1.3))) * .012
-        rot = (look - pos).to_track_quat('-Z', 'Y').to_matrix().to_4x4(); s.cam.matrix_world = T(pos) @ rot @ R('Z', s.val(cm.get('roll', 0), u) + jit(.9) * shk * 1.5)
+        shk = s.val(cm.get('shake', 0), tl); pos = pos + Vector((jit(1), jit(1.13), jit(1.27))) * shk * .065 + Vector((drift(1) + .4 * drift(2.7), 0, drift(1.3) + .4 * drift(3.1))) * .010
+        rot = (look - pos).to_track_quat('-Z', 'Y').to_matrix().to_4x4(); s.cam.matrix_world = T(pos) @ rot @ R('Z', s.val(cm.get('roll', 0), u) + jit(.9) * shk * .9 + .15 * drift(.8))
         d = s.cam.data; d.angle = math.radians(fov); d.dof.use_dof = 'f' in cm; d.dof.focus_distance = cm.get('focus', (look - pos).length); d.dof.aperture_fstop = cm.get('f', 2.8)
         L = {k: s.val(v, tl) for k, v in sh.get('light', {}).items()}; s.world.light(pos, Vector(s.val(cm['key'], u)) if 'key' in cm else look, **L)
         st.setdefault('fx', (look.x * .6 + pos.x * .4, look.y * .6 + pos.y * .4, 0)); s.world.apply(st, t, tl); return sh

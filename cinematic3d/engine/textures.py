@@ -46,6 +46,20 @@ def scroll(n=1024):
                 a = np.degrees(t[k]); cv2.ellipse(im, tuple(int(q) for q in pts[k]), (13, 6), a * s + 50, 0, 360, 255, -1, cv2.LINE_AA)
     return cv2.GaussianBlur(im, (5, 5), 0) / 255.
 
+def skin(n=2048):
+    rng = np.random.default_rng(21); blot = noise(n, n, 5, rng, 5, .55); fr = np.zeros((n, n), np.float32); w = noise(n, n, 6, rng, 3)
+    for _ in range(1500):
+        x, y = rng.integers(0, n, 2)
+        if rng.random() < w[y, x] ** 3 * 2.2: cv2.ellipse(fr, (int(x), int(y)), (int(rng.integers(3, 10)), int(rng.integers(3, 8))), float(rng.uniform(0, 180)), 0, 360, float(rng.uniform(.3, 1)), -1, cv2.LINE_AA)
+    fr = cv2.GaussianBlur(fr, (0, 0), 1.8); e, _ = worley(n, 150, rng); pore = 1 - np.clip(1 - e / .22, 0, 1) ** 1.5 * .35; pits = np.ones((n, n), np.float32)
+    for x, y in rng.integers(0, n, (9000, 2)): cv2.circle(pits, (int(x), int(y)), int(rng.integers(2, 4)), float(rng.uniform(.15, .6)), -1, cv2.LINE_AA)
+    return np.stack([np.clip(pore * .35 + cv2.GaussianBlur(pits, (0, 0), 1.3) * .45 + noise(n, n, 40, rng, 4) * .3, 0, 1), fr, blot], -1)      # BGR on disk
+
+def iris(n=512):
+    y, x = np.mgrid[0:n, 0:n] / n * 2 - 1; r = np.hypot(x, y); a = (np.arctan2(y, x) / 2 / np.pi) % 1; rng = np.random.default_rng(9)
+    f = sum(cv2.remap(cv2.resize(rng.random((4, c)).astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR), (a * (n - 1)).astype(np.float32), (np.clip(r, 0, 1) * (n - 1)).astype(np.float32), cv2.INTER_LINEAR) * w for c, w in ((90, .45), (220, .35), (30, .2)))
+    return np.clip((.25 + .95 * f) * (1.15 - .5 * r) * np.clip((1.0 - r) / .16, 0, 1) ** .8 + .18 * np.exp(-((r - .58) / .07) ** 2), 0, 1)
+
 def sky(w=2048, h=1024):
     rng = np.random.default_rng(5); el = (1 - np.arange(h) / h * 2)[:, None]; az = np.arange(w)[None] / w
     n = noise(h, w, 6, rng, 7, .55); n2 = noise(h, w, 10, rng, 6, .55)
@@ -65,7 +79,7 @@ def sky(w=2048, h=1024):
 
 def ensure():
     os.makedirs(DIR, exist_ok=True)
-    if os.path.exists(DIR + '/done'): return DIR
+    if os.path.exists(DIR + '/done') and os.path.exists(DIR + '/skin.png'): return DIR
     rng = np.random.default_rng(3); W = lambda n, a: cv2.imwrite(f'{DIR}/{n}.png', (np.clip(a, 0, 1) * 255).astype(np.uint8))
     W('knit', knit())
     N = noise(1024, 1024, 8, rng, 7, .6); N2 = noise(1024, 1024, 32, rng, 5, .6)
@@ -80,6 +94,6 @@ def ensure():
     W('thatch', (.35 + .65 * straw) * (.35 + .65 * row ** .5))
     off = (np.floor(y * 14) % 2) * .5; sx = (x * 10 + off) % 1; sy = (y * 14) % 1; cell = rng.random((15, 12))[np.floor(y * 14).astype(int), np.floor(x * 10 + off).astype(int)]
     W('slate', np.clip(np.minimum(sx, 1 - sx) * 14, 0, 1) * (.3 + .7 * sy) * (.6 + .4 * cell))
-    W('scroll', scroll()); W('noise', noise(1024, 1024, 5, rng, 8, .55))
+    W('iris', iris()); W('skin', skin()); W('scroll', scroll()); W('noise', noise(1024, 1024, 5, rng, 8, .55))
     cv2.imwrite(DIR + '/sky.png', (sky()[..., ::-1] * 255).astype(np.uint8))
     open(DIR + '/done', 'w').write('1'); return DIR
