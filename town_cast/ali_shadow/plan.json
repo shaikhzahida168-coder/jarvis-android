@@ -1,0 +1,3072 @@
+{
+ "cast": {
+  "ali": "ali",
+  "tee": "ali_tee",
+  "shadow": "ali_shadow",
+  "dex": "dex",
+  "milo": "milo",
+  "gran": "grandma",
+  "giant": "gran_shadow",
+  "bruno": "pizza_guy",
+  "bald": "bruno_nohat",
+  "bshadow": "bruno_shadow"
+ },
+ "belly": false,
+ "beats": [
+  {
+   "text": "In this town, nobody fights Ali. Because nobody gets past his shadow.",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ],
+    "dex": [
+     2.6,
+     -0.6,
+     100
+    ],
+    "shadow": [
+     -4.1,
+     -1.2,
+     -60,
+     5.6
+    ]
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "dex",
+     "do": "face",
+     "at": 0,
+     "face": "furious2"
+    },
+    {
+     "who": "dex",
+     "do": "run",
+     "at": 0,
+     "to": [
+      -1.3,
+      -1.0
+     ],
+     "stop": true
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "sink",
+     "at": "w3",
+     "to": 0,
+     "dur": 0.16
+    },
+    {
+     "who": "dex",
+     "do": "pose",
+     "at": "w2",
+     "pose": {
+      "rarm.swing": 150,
+      "larm.swing": 60
+     },
+     "keep": true
+    },
+    {
+     "who": "dex",
+     "do": "face",
+     "at": "w3+0.1",
+     "face": "terror"
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w4-0.05",
+     "pose": {
+      "rarm.swing": 120,
+      "larm.swing": -40,
+      "torso.twist": 30,
+      "torso.pitch": 12
+     },
+     "keep": true
+    },
+    {
+     "who": "dex",
+     "do": "yeet",
+     "at": "w4+0.12",
+     "dx": 13,
+     "dy": -16,
+     "h": 30,
+     "dur": 1.1
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w6",
+     "pose": "arms_crossed",
+     "keep": true
+    },
+    {
+     "who": "shadow",
+     "do": "turn",
+     "at": "w6",
+     "yaw": -12
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "shadow_pool",
+     "name": "pool",
+     "pos": [
+      -4.1,
+      -1.2,
+      0
+     ],
+     "path": [
+      [
+       0,
+       -4.1,
+       -1.2,
+       0,
+       0,
+       0,
+       0.01
+      ],
+      [
+       "w2",
+       -4.1,
+       -1.2,
+       0,
+       0,
+       0,
+       0.3
+      ],
+      [
+       "w3",
+       -4.1,
+       -1.2,
+       0,
+       0,
+       0,
+       1.9
+      ],
+      [
+       "w6",
+       -4.1,
+       -1.2,
+       0,
+       0,
+       0,
+       1.9
+      ]
+     ]
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     "w3",
+     0.9
+    ],
+    [
+     "hit_soft",
+     "w11",
+     0.7
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "prop:hook",
+     "size": "medium",
+     "height": "chest",
+     "az": -10,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.15,
+     "kick": "w4+0.12"
+    },
+    {
+     "at": "w6",
+     "on": [
+      "shadow",
+      "ali"
+     ],
+     "size": "medium",
+     "height": "chest",
+     "az": 14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3
+    },
+    {
+     "at": "w10",
+     "on": "shadow",
+     "size": "close",
+     "height": "chest",
+     "az": -14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3,
+     "punch": "w11"
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ],
+   "frames": [
+    {
+     "name": "hook",
+     "pos": [
+      -3.4,
+      -2.6,
+      0
+     ],
+     "size": [
+      7.5,
+      3,
+      7.5
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Ali sleeps on the same bench. Every day. Hands in his pockets.",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ],
+    "gran": [
+     1.2,
+     -3.6,
+     15
+    ]
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "gran",
+     "do": "face",
+     "at": 0,
+     "face": "happy"
+    },
+    {
+     "who": "gran",
+     "do": "hold",
+     "at": 0,
+     "item": "birdseed"
+    },
+    {
+     "who": "gran",
+     "do": "nod",
+     "at": "w6"
+    }
+   ],
+   "turkeys": [
+    {
+     "id": "p0",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      0.2,
+      -0.6,
+      150
+     ],
+     "pecks": [
+      0.3,
+      1.0,
+      1.9
+     ]
+    },
+    {
+     "id": "p1",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      2.2,
+      0.2,
+      200
+     ],
+     "pecks": [
+      0.5,
+      1.25,
+      2.1
+     ]
+    },
+    {
+     "id": "p2",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      3.9,
+      -0.8,
+      120
+     ],
+     "pecks": [
+      0.7,
+      1.5,
+      2.3
+     ]
+    }
+   ],
+   "life": [
+    2,
+    0
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": [
+      "ali",
+      "gran"
+     ],
+     "size": "group",
+     "height": "chest",
+     "az": 10,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    },
+    {
+     "at": "w6",
+     "on": "ali",
+     "size": "medium",
+     "height": "chest",
+     "az": -18,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3
+    }
+   ],
+   "set": "park",
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    }
+   ],
+   "not_shown": {
+    "hands": "his own hands in his pockets, nobody gives anything"
+   }
+  },
+  {
+   "text": "One kid stole his sandwich.",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ],
+    "milo": [
+     -3.0,
+     -7.4,
+     12
+    ]
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "milo",
+     "do": "face",
+     "at": 0,
+     "face": "grin"
+    },
+    {
+     "who": "milo",
+     "do": "hold",
+     "at": "w2",
+     "item": "sandwich"
+    },
+    {
+     "who": "milo",
+     "do": "scurry",
+     "at": "w3+0.15",
+     "to": [
+      9,
+      -6.6
+     ],
+     "stop": false
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "sandwich",
+     "pos": [
+      -3.4,
+      -4.5,
+      1.47
+     ],
+     "hide": "w2"
+    }
+   ],
+   "sfx": [
+    [
+     "ui_pop",
+     "w2",
+     0.7
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": [
+      "ali",
+      "milo"
+     ],
+     "size": "group",
+     "height": "chest",
+     "az": -8,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "The shadow took it back. And his shoes.",
+   "place": {
+    "milo": [
+     1.6,
+     0.6,
+     -48
+    ],
+    "shadow": [
+     5.0,
+     0.8,
+     42,
+     5.6
+    ]
+   },
+   "do": [
+    {
+     "who": "milo",
+     "do": "face",
+     "at": 0,
+     "face": "happy"
+    },
+    {
+     "who": "milo",
+     "do": "hold",
+     "at": 0,
+     "item": "sandwich",
+     "until": "w2"
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "sink",
+     "at": 0.05,
+     "to": 0,
+     "dur": 0.2
+    },
+    {
+     "who": "milo",
+     "do": "shock",
+     "at": "w1"
+    },
+    {
+     "who": "milo",
+     "do": "face",
+     "at": "w1",
+     "face": "terror"
+    },
+    {
+     "who": "shadow",
+     "do": "hold",
+     "at": "w2",
+     "item": "sandwich",
+     "until": "w5"
+    },
+    {
+     "who": "shadow",
+     "do": "hold",
+     "at": "w6",
+     "item": "shoes"
+    },
+    {
+     "who": "milo",
+     "do": "look",
+     "at": "w6",
+     "nod": 32
+    },
+    {
+     "who": "milo",
+     "do": "hop",
+     "at": "w7"
+    },
+    {
+     "who": "milo",
+     "do": "face",
+     "at": "w6",
+     "face": "cry"
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "shadow_pool",
+     "name": "pool",
+     "pos": [
+      5.0,
+      0.8,
+      0
+     ],
+     "path": [
+      [
+       0,
+       5.0,
+       0.8,
+       0,
+       0,
+       0,
+       1.2
+      ],
+      [
+       0.2,
+       5.0,
+       0.8,
+       0,
+       0,
+       0,
+       1.9
+      ],
+      [
+       3,
+       5.0,
+       0.8,
+       0,
+       0,
+       0,
+       1.9
+      ]
+     ]
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     0.05,
+     0.8
+    ],
+    [
+     "ui_pop",
+     "w2",
+     0.8
+    ],
+    [
+     "ui_pop",
+     "w6",
+     0.9
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": [
+      "milo",
+      "shadow"
+     ],
+     "size": "group",
+     "height": "chest",
+     "az": -12,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.2
+    },
+    {
+     "at": "w5",
+     "on": [
+      "milo",
+      "shadow"
+     ],
+     "size": "group",
+     "height": "ground",
+     "az": 14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Then Bruno came. Biggest boss in town. He brought fifty guys.",
+   "look": "dusk",
+   "place": {
+    "bruno": [
+     19,
+     0.6,
+     90
+    ]
+   },
+   "scale": {
+    "bruno": 1.35
+   },
+   "do": [
+    {
+     "who": "bruno",
+     "do": "face",
+     "at": 0,
+     "face": "evil2"
+    },
+    {
+     "who": "bruno",
+     "do": "walk",
+     "at": 0,
+     "to": [
+      3.5,
+      0.6
+     ],
+     "stop": true
+    },
+    {
+     "who": "bruno",
+     "do": "pose",
+     "at": "w8",
+     "pose": "arms_crossed",
+     "keep": true
+    }
+   ],
+   "followers": [
+    {
+     "leader": "bruno",
+     "n": 40,
+     "cols": 5,
+     "gap": 3.0,
+     "row": 2.6,
+     "back": 4.6,
+     "avatars": [
+      "dex",
+      "ben",
+      "theo",
+      "kai",
+      "jax",
+      "principal",
+      "mayor",
+      "red"
+     ],
+     "faces": [
+      "angry2",
+      "furious2",
+      "evil2"
+     ]
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "sfx": [
+    [
+     "hit_soft",
+     "w1",
+     1.0
+    ],
+    [
+     "hit_soft",
+     "w4",
+     1.0
+    ],
+    [
+     "hit_soft",
+     "w7",
+     0.8
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "bruno",
+     "size": "medium",
+     "height": "ground",
+     "az": 62,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3,
+     "follow": true
+    },
+    {
+     "at": "w6",
+     "on": "prop:mob",
+     "size": "wide",
+     "height": "high",
+     "az": 62,
+     "world_az": true,
+     "move": "pull",
+     "amount": 0.3
+    }
+   ],
+   "frames": [
+    {
+     "name": "mob",
+     "pos": [
+      10,
+      0.6,
+      0
+     ],
+     "size": [
+      13,
+      11,
+      5
+     ]
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "\"Wake up, Ali!\" Ali didn't move.",
+   "look": "dusk",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ],
+    "bruno": [
+     -5.5,
+     1.8,
+     176
+    ]
+   },
+   "scale": {
+    "bruno": 1.35
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "bruno",
+     "do": "face",
+     "at": 0,
+     "face": "furious2"
+    },
+    {
+     "who": "bruno",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "arms.swing": [
+       150,
+       150
+      ],
+      "arms.raise": [
+       -30,
+       -30
+      ],
+      "torso.pitch": 14
+     }
+    },
+    {
+     "who": "bruno",
+     "do": "face",
+     "at": "w2",
+     "face": "angry2"
+    },
+    {
+     "who": "bruno",
+     "do": "hide",
+     "at": "w3-0.02"
+    }
+   ],
+   "followers": [
+    {
+     "leader": "bruno",
+     "n": 40,
+     "cols": 8,
+     "gap": 3.0,
+     "row": 2.6,
+     "back": 3.6,
+     "avatars": [
+      "dex",
+      "ben",
+      "theo",
+      "kai",
+      "jax",
+      "principal",
+      "mayor",
+      "red"
+     ],
+     "faces": [
+      "angry2",
+      "furious2",
+      "evil2"
+     ]
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "sfx": [
+    [
+     "hit_soft",
+     0,
+     1.0
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "bruno",
+     "size": "close",
+     "height": "ground",
+     "az": 178,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.35
+    },
+    {
+     "at": "w3",
+     "on": "ali",
+     "size": "medium",
+     "height": "chest",
+     "az": 14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Grandma packed up her birdseed. \"Oh, you poor boys.\"",
+   "look": "dusk",
+   "place": {
+    "gran": [
+     3.4,
+     -3.6,
+     15
+    ]
+   },
+   "do": [
+    {
+     "who": "gran",
+     "do": "face",
+     "at": 0,
+     "face": "neutral"
+    },
+    {
+     "who": "gran",
+     "do": "hold",
+     "at": 0,
+     "item": "birdseed",
+     "arm": "down"
+    },
+    {
+     "who": "gran",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "rarm.swing": 42,
+      "rarm.raise": 12
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "gran",
+     "do": "nod",
+     "at": "w1"
+    },
+    {
+     "who": "gran",
+     "do": "face",
+     "at": "w5",
+     "face": "sad"
+    },
+    {
+     "who": "gran",
+     "do": "look",
+     "at": "w5",
+     "turn": 24,
+     "tilt": 8
+    },
+    {
+     "who": "gran",
+     "do": "look",
+     "at": "w7",
+     "turn": -24
+    }
+   ],
+   "turkeys": [
+    {
+     "id": "p0",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      0.2,
+      -0.6,
+      150
+     ],
+     "pecks": [
+      0.3,
+      1.0,
+      1.9
+     ]
+    },
+    {
+     "id": "p1",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      2.2,
+      0.2,
+      200
+     ],
+     "pecks": [
+      0.5,
+      1.25,
+      2.1
+     ]
+    },
+    {
+     "id": "p2",
+     "style": "pigeon",
+     "scale": 0.42,
+     "at": [
+      3.9,
+      -0.8,
+      120
+     ],
+     "pecks": [
+      0.7,
+      1.5,
+      2.3
+     ]
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "sfx": [
+    [
+     "cloth",
+     "w1",
+     0.9
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "gran",
+     "size": "medium",
+     "height": "chest",
+     "az": 24,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    },
+    {
+     "at": "w5",
+     "on": "gran",
+     "size": "close",
+     "height": "chest",
+     "az": -8,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "The streetlight flickered. Ali's shadow... stood up.",
+   "look": "dusk",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ],
+    "shadow": [
+     -5.6,
+     -0.8,
+     0,
+     5.8
+    ]
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "sink",
+     "at": "w4",
+     "to": 0,
+     "dur": 0.75
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w5+0.1",
+     "pose": {
+      "arms.raise": [
+       30,
+       30
+      ],
+      "head.nod": 10
+     },
+     "keep": true
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0,
+     "hide": "w1+0.15"
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0,
+     "show": "w1+0.3",
+     "hide": "w2+0.1"
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0,
+     "show": "w2+0.2",
+     "hide": "w2+0.35"
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0,
+     "show": "w5"
+    },
+    {
+     "prop": "shadow_pool",
+     "name": "pool",
+     "pos": [
+      -6.0,
+      -0.6,
+      0
+     ],
+     "path": [
+      [
+       0,
+       -6.0,
+       -0.6,
+       0,
+       0,
+       0,
+       0.01
+      ],
+      [
+       "w3",
+       -6.0,
+       -0.6,
+       0,
+       0,
+       0,
+       0.05
+      ],
+      [
+       "w4",
+       -6.0,
+       -0.6,
+       0,
+       0,
+       0,
+       2.2
+      ],
+      [
+       4,
+       -6.0,
+       -0.6,
+       0,
+       0,
+       0,
+       2.2
+      ]
+     ]
+    }
+   ],
+   "dim": [
+    [
+     "w1+0.15",
+     0.45
+    ],
+    [
+     "w1+0.3",
+     1
+    ],
+    [
+     "w2+0.1",
+     0.4
+    ],
+    [
+     "w2+0.45",
+     0.62
+    ]
+   ],
+   "sfx": [
+    [
+     "ui_glitch",
+     "w1+0.15",
+     1.0
+    ],
+    [
+     "ui_glitch",
+     "w2+0.1",
+     1.0
+    ],
+    [
+     "whoosh",
+     "w4",
+     0.9
+    ],
+    [
+     "hit_soft",
+     "w5",
+     1.0
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "prop:streetlight",
+     "size": "medium",
+     "height": "ground",
+     "az": 30,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.15
+    },
+    {
+     "at": "w3",
+     "on": "prop:rise",
+     "size": "medium",
+     "height": "ground",
+     "az": -14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.15,
+     "punch": "w5"
+    }
+   ],
+   "frames": [
+    {
+     "name": "rise",
+     "pos": [
+      -6.0,
+      -2.0,
+      0
+     ],
+     "size": [
+      7.5,
+      4,
+      8.5
+     ]
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Ten guys. Gone! Twenty. Gone! Bruno's hat? Still in the air.",
+   "look": "dusk",
+   "place": {
+    "bruno": [
+     6.5,
+     0.6,
+     90
+    ],
+    "bald": [
+     6.5,
+     0.6,
+     20
+    ],
+    "shadow": [
+     -7,
+     1.6,
+     -90
+    ]
+   },
+   "scale": {
+    "bruno": 1.35,
+    "bald": 1.35
+   },
+   "contacts": [
+    [
+     "bruno",
+     "bald",
+     0,
+     9
+    ]
+   ],
+   "do": [
+    {
+     "who": "bruno",
+     "do": "face",
+     "at": 0,
+     "face": "angry2"
+    },
+    {
+     "who": "bruno",
+     "do": "hide",
+     "at": "w5"
+    },
+    {
+     "who": "bald",
+     "do": "show",
+     "at": "w5"
+    },
+    {
+     "who": "bald",
+     "do": "face",
+     "at": 0,
+     "face": "terror"
+    },
+    {
+     "who": "bald",
+     "do": "look",
+     "at": "w6+0.3",
+     "nod": -28
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "run",
+     "at": 0,
+     "to": [
+      2.2,
+      3.4
+     ],
+     "stop": true
+    },
+    {
+     "who": "shadow",
+     "do": "whirl",
+     "at": "w2-0.1",
+     "until": "w5+0.5",
+     "rate": 1080
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w2-0.1",
+     "pose": {
+      "arms.raise": [
+       88,
+       88
+      ]
+     },
+     "keep": true
+    },
+    {
+     "who": "bruno",
+     "do": "face",
+     "at": "w2",
+     "face": "shock"
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w6",
+     "pose": "arms_crossed",
+     "keep": true
+    }
+   ],
+   "followers": [
+    {
+     "leader": "bruno",
+     "n": 40,
+     "cols": 5,
+     "gap": 3.0,
+     "row": 2.5,
+     "back": 4.4,
+     "avatars": [
+      "dex",
+      "ben",
+      "theo",
+      "kai",
+      "jax",
+      "principal",
+      "mayor",
+      "red"
+     ],
+     "faces": [
+      "angry2",
+      "furious2"
+     ],
+     "yeet": [
+      {
+       "at": "w2",
+       "n": 12
+      },
+      {
+       "at": "w5",
+       "n": 28,
+       "step": 0.018
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "bruno_cap",
+     "name": "hat",
+     "pos": [
+      6.5,
+      0.6,
+      7.4
+     ],
+     "path": [
+      [
+       "w5",
+       6.5,
+       0.6,
+       0,
+       7.2,
+       0,
+       1.15
+      ],
+      [
+       "w6",
+       6.5,
+       0.7,
+       400,
+       10.4,
+       20,
+       1.15
+      ],
+      [
+       "w8",
+       6.5,
+       0.7,
+       900,
+       9.8,
+       -14,
+       1.15
+      ],
+      [
+       "w11",
+       6.5,
+       0.7,
+       1500,
+       9.3,
+       12,
+       1.15
+      ],
+      [
+       4.6,
+       6.5,
+       0.7,
+       1620,
+       9.2,
+       0,
+       1.15
+      ]
+     ]
+    }
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     0,
+     0.8
+    ],
+    [
+     "punch",
+     "w2",
+     1.1
+    ],
+    [
+     "whoosh",
+     "w2+0.1",
+     1.0
+    ],
+    [
+     "bodyfall",
+     "w2+0.3",
+     0.9
+    ],
+    [
+     "punch",
+     "w5",
+     1.1
+    ],
+    [
+     "whoosh",
+     "w5+0.1",
+     1.0
+    ],
+    [
+     "bodyfall",
+     "w5+0.3",
+     0.9
+    ],
+    [
+     "boing",
+     "w8",
+     0.9
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "prop:fight",
+     "size": "medium",
+     "height": "chest",
+     "az": 24,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.2,
+     "kick": "w2"
+    },
+    {
+     "at": "w3",
+     "on": "prop:mob2",
+     "size": "medium",
+     "height": "chest",
+     "az": 34,
+     "world_az": true,
+     "move": "pull",
+     "amount": 0.25,
+     "kick": "w5"
+    },
+    {
+     "at": "w6",
+     "on": "prop:hatshot",
+     "size": "medium",
+     "height": "chest",
+     "az": 12,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.15
+    }
+   ],
+   "frames": [
+    {
+     "name": "fight",
+     "pos": [
+      6.5,
+      1.0,
+      0
+     ],
+     "size": [
+      14,
+      8,
+      9
+     ]
+    },
+    {
+     "name": "mob2",
+     "pos": [
+      11,
+      0.6,
+      0
+     ],
+     "size": [
+      12,
+      9,
+      13
+     ]
+    },
+    {
+     "name": "hatshot",
+     "pos": [
+      6.5,
+      0.6,
+      0
+     ],
+     "size": [
+      4,
+      3,
+      11.5
+     ]
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Bruno ran. But his own shadow stayed. And bowed.",
+   "look": "dusk",
+   "place": {
+    "bald": [
+     1.0,
+     1.2,
+     -20
+    ],
+    "bshadow": [
+     1.0,
+     1.2,
+     50,
+     9
+    ],
+    "shadow": [
+     -4.6,
+     0.4,
+     -84
+    ]
+   },
+   "scale": {
+    "bald": 1.35,
+    "bshadow": 1.35
+   },
+   "do": [
+    {
+     "who": "bald",
+     "do": "face",
+     "at": 0,
+     "face": "scream"
+    },
+    {
+     "who": "bald",
+     "do": "pose",
+     "at": 0,
+     "pose": "both_arms_up",
+     "keep": true
+    },
+    {
+     "who": "bald",
+     "do": "run",
+     "at": 0.32,
+     "to": [
+      24,
+      2.2
+     ],
+     "stop": false
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": 0,
+     "pose": "arms_crossed",
+     "keep": true
+    },
+    {
+     "who": "bshadow",
+     "do": "face",
+     "at": 0,
+     "face": "glow_sleep"
+    },
+    {
+     "who": "bshadow",
+     "do": "sink",
+     "at": "w2",
+     "to": 0,
+     "dur": 0.4
+    },
+    {
+     "who": "bshadow",
+     "do": "pose",
+     "at": "w8-0.1",
+     "pose": {
+      "torso.pitch": 62,
+      "head.nod": 18,
+      "rarm.swing": 75,
+      "rarm.twist": 55,
+      "larm.swing": -35
+     },
+     "keep": true
+    },
+    {
+     "who": "shadow",
+     "do": "nod",
+     "at": "w8+0.3"
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "shadow_pool",
+     "name": "pool",
+     "pos": [
+      1.0,
+      1.2,
+      0
+     ],
+     "path": [
+      [
+       0,
+       1.0,
+       1.2,
+       0,
+       0,
+       0,
+       2.2
+      ],
+      [
+       5,
+       1.0,
+       1.2,
+       0,
+       0,
+       0,
+       2.2
+      ]
+     ]
+    }
+   ],
+   "contacts": [
+    [
+     "bald",
+     "bshadow",
+     "w0",
+     "w4"
+    ]
+   ],
+   "sfx": [
+    [
+     "whoosh",
+     0,
+     0.9
+    ],
+    [
+     "ui_pop",
+     "w2",
+     0.7
+    ],
+    [
+     "boing",
+     "w8",
+     0.7
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": [
+      "bald",
+      "shadow"
+     ],
+     "size": "group",
+     "height": "chest",
+     "az": 10,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    },
+    {
+     "at": "w4",
+     "on": [
+      "bshadow",
+      "shadow"
+     ],
+     "size": "group",
+     "height": "chest",
+     "az": -12,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Ali opened one eye. \"Done?\"",
+   "look": "dusk",
+   "place": {
+    "ali": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ]
+   },
+   "do": [
+    {
+     "who": "ali",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "sleep",
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 14,
+      "head.tilt": 13
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "sleep"
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": "w1+0.1",
+     "face": "one_eye"
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "sfx": [
+    [
+     "ui_pop",
+     "w1+0.1",
+     0.9
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "ali",
+     "size": "close",
+     "height": "chest",
+     "az": 8,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.45,
+     "punch": "w4"
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "The shadow nodded. It was so tired, it fell asleep on the grass.",
+   "look": "dusk",
+   "place": {
+    "shadow": [
+     -4.4,
+     5.6,
+     0
+    ]
+   },
+   "do": [
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "shadow",
+     "do": "nod",
+     "at": "w2"
+    },
+    {
+     "who": "shadow",
+     "do": "face",
+     "at": "w5",
+     "face": "glow_sleep"
+    },
+    {
+     "who": "shadow",
+     "do": "pose",
+     "at": "w3",
+     "pose": {
+      "torso.pitch": 20,
+      "head.nod": 26,
+      "arms.swing": [
+       18,
+       18
+      ]
+     },
+     "keep": true
+    },
+    {
+     "who": "shadow",
+     "do": "fall_back",
+     "at": "w8"
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "zzz",
+     "pos": [
+      -3.8000000000000003,
+      1.0999999999999996,
+      2.6
+     ],
+     "show": "w9",
+     "path": [
+      [
+       "w9",
+       -3.8000000000000003,
+       1.0999999999999996,
+       18,
+       1.8,
+       0,
+       0.7
+      ],
+      [
+       3.6,
+       -4.2,
+       1.0999999999999996,
+       18,
+       3.4,
+       0,
+       1.15
+      ]
+     ]
+    }
+   ],
+   "sfx": [
+    [
+     "ui_question",
+     "w2",
+     0.5
+    ],
+    [
+     "hit_soft",
+     "w9",
+     0.8
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "shadow",
+     "size": "medium",
+     "height": "chest",
+     "az": 12,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3
+    },
+    {
+     "at": "w6",
+     "on": "prop:napspot",
+     "size": "medium",
+     "height": "high",
+     "az": -18,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.15
+    }
+   ],
+   "frames": [
+    {
+     "name": "napspot",
+     "pos": [
+      -4.4,
+      3.9999999999999996,
+      0
+     ],
+     "size": [
+      6.5,
+      7,
+      4.5
+     ]
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ],
+   "not_shown": {
+    "asleep": "fall_back + sleeping glow face"
+   }
+  },
+  {
+   "text": "So Ali took off his hoodie, and tucked it in. \"Good job, buddy.\"",
+   "look": "dusk",
+   "place": {
+    "ali": [
+     -4.6000000000000005,
+     2.9,
+     0
+    ],
+    "tee": [
+     -4.6000000000000005,
+     2.9,
+     0
+    ],
+    "shadow": [
+     -4.4,
+     5.6,
+     90
+    ]
+   },
+   "do": [
+    {
+     "who": "shadow",
+     "do": "lie",
+     "at": 0,
+     "pre": 1,
+     "x": -4.4,
+     "y": 5.6,
+     "z": 0,
+     "yaw": 90,
+     "face": "glow_sleep"
+    },
+    {
+     "who": "ali",
+     "do": "face",
+     "at": 0,
+     "face": "aura"
+    },
+    {
+     "who": "ali",
+     "do": "pose",
+     "at": "w2",
+     "pose": {
+      "arms.swing": [
+       165,
+       165
+      ],
+      "arms.raise": [
+       -10,
+       -10
+      ]
+     },
+     "keep": true
+    },
+    {
+     "who": "ali",
+     "do": "hide",
+     "at": "w5"
+    },
+    {
+     "who": "tee",
+     "do": "show",
+     "at": "w5"
+    },
+    {
+     "who": "tee",
+     "do": "face",
+     "at": 0,
+     "face": "aura"
+    },
+    {
+     "who": "tee",
+     "do": "pose",
+     "at": "w5",
+     "pose": {
+      "arms.swing": [
+       150,
+       150
+      ]
+     },
+     "keep": true
+    },
+    {
+     "who": "tee",
+     "do": "pose",
+     "at": "w7",
+     "pose": {
+      "torso.pitch": 24,
+      "arms.swing": [
+       70,
+       70
+      ],
+      "head.nod": 12
+     },
+     "keep": true
+    },
+    {
+     "who": "tee",
+     "do": "pose",
+     "at": "w10",
+     "pose": {
+      "torso.pitch": 6,
+      "head.nod": -8,
+      "arms.swing": [
+       30,
+       30
+      ]
+     },
+     "keep": true
+    },
+    {
+     "who": "tee",
+     "do": "face",
+     "at": "w10",
+     "face": "happy"
+    }
+   ],
+   "contacts": [
+    [
+     "ali",
+     "tee",
+     0,
+     9
+    ],
+    [
+     "tee",
+     "shadow",
+     0,
+     9
+    ],
+    [
+     "ali",
+     "shadow",
+     0,
+     9
+    ]
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "hoodie_blanket",
+     "name": "hoodie",
+     "pos": [
+      -4.4,
+      5.6,
+      0
+     ],
+     "yaw": 90,
+     "show": "w5",
+     "path": [
+      [
+       "w5",
+       -4.4,
+       4.0,
+       90,
+       5.6,
+       0,
+       0.9
+      ],
+      [
+       "w7",
+       -4.4,
+       5.6,
+       90,
+       1.2,
+       0,
+       1.0
+      ],
+      [
+       "w8",
+       -4.4,
+       5.6,
+       90,
+       1.0,
+       0,
+       1.0
+      ]
+     ]
+    }
+   ],
+   "sfx": [
+    [
+     "cloth",
+     "w2",
+     1.0
+    ],
+    [
+     "cloth",
+     "w7",
+     1.0
+    ],
+    [
+     "sparkle",
+     "w10",
+     0.5
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": [
+      "ali",
+      "shadow"
+     ],
+     "size": "medium",
+     "height": "chest",
+     "az": 28,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.25
+    },
+    {
+     "at": "w6",
+     "on": [
+      "tee",
+      "shadow"
+     ],
+     "size": "group",
+     "height": "high",
+     "az": 14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Then the bench went dark. Ali looked up.",
+   "look": "dusk",
+   "place": {
+    "tee": [
+     -6.0,
+     -3.6999999999999997,
+     0
+    ]
+   },
+   "do": [
+    {
+     "who": "tee",
+     "do": "sit",
+     "at": 0,
+     "on": "bench2",
+     "face": "aura",
+     "pre": 1
+    },
+    {
+     "who": "tee",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "legs.swing": [
+       86,
+       86
+      ],
+      "legs.raise": [
+       7,
+       7
+      ],
+      "arms.swing": [
+       36,
+       36
+      ],
+      "arms.raise": [
+       2,
+       2
+      ],
+      "arms.twist": [
+       38,
+       38
+      ],
+      "torso.pitch": -6,
+      "head.nod": 0,
+      "head.tilt": 0
+     },
+     "keep": true,
+     "pre": 1
+    },
+    {
+     "who": "tee",
+     "do": "face",
+     "at": 0,
+     "face": "aura"
+    },
+    {
+     "who": "tee",
+     "do": "face",
+     "at": "w3",
+     "face": "shock"
+    },
+    {
+     "who": "tee",
+     "do": "look",
+     "at": "w5",
+     "nod": -34
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    },
+    {
+     "prop": "street_glow",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0,
+     "hide": "w3"
+    }
+   ],
+   "dim": [
+    [
+     "w2",
+     0.5
+    ],
+    [
+     "w3",
+     0.14
+    ]
+   ],
+   "sfx": [
+    [
+     "hit_soft",
+     "w3",
+     1.2
+    ],
+    [
+     "fall",
+     "w4",
+     0.6
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "tee",
+     "size": "medium",
+     "height": "chest",
+     "az": 14,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.2
+    },
+    {
+     "at": "w5",
+     "on": "tee",
+     "size": "close",
+     "height": "high",
+     "az": -10,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.35
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "Grandma's shadow was ten stories tall.",
+   "look": "dusk",
+   "place": {
+    "gran": [
+     3.4,
+     -2.0,
+     10
+    ],
+    "giant": [
+     3.4,
+     -46,
+     0
+    ],
+    "tee": [
+     -6.0,
+     -1.6,
+     -100
+    ]
+   },
+   "scale": {
+    "giant": 9.0
+   },
+   "do": [
+    {
+     "who": "gran",
+     "do": "face",
+     "at": 0,
+     "face": "happy"
+    },
+    {
+     "who": "gran",
+     "do": "hold",
+     "at": 0,
+     "item": "birdseed"
+    },
+    {
+     "who": "giant",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "giant",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "arms.raise": [
+       34,
+       34
+      ],
+      "head.nod": 14
+     },
+     "keep": true
+    },
+    {
+     "who": "tee",
+     "do": "face",
+     "at": 0,
+     "face": "shock"
+    },
+    {
+     "who": "tee",
+     "do": "look",
+     "at": 0,
+     "nod": -30
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "dim": [
+    [
+     0,
+     0.5
+    ]
+   ],
+   "sfx": [
+    [
+     "hit_soft",
+     0,
+     1.15
+    ],
+    [
+     "rise",
+     0.1,
+     0.6
+    ]
+   ],
+   "frames": [
+    {
+     "name": "tall",
+     "pos": [
+      1.0,
+      -3,
+      0
+     ],
+     "size": [
+      10,
+      3,
+      15.5
+     ]
+    }
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "prop:tall",
+     "size": "medium",
+     "height": "ground",
+     "az": 4,
+     "world_az": true,
+     "move": "pull",
+     "amount": 0.45
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ]
+  },
+  {
+   "text": "She smiled. \"Mine doesn't sleep.\"",
+   "look": "dusk",
+   "place": {
+    "gran": [
+     3.4,
+     -2.0,
+     0
+    ],
+    "giant": [
+     3.4,
+     -46,
+     0
+    ]
+   },
+   "scale": {
+    "giant": 9.0
+   },
+   "do": [
+    {
+     "who": "gran",
+     "do": "face",
+     "at": 0,
+     "face": "happy"
+    },
+    {
+     "who": "gran",
+     "do": "face",
+     "at": "w2",
+     "face": "smug"
+    },
+    {
+     "who": "gran",
+     "do": "hold",
+     "at": 0,
+     "item": "birdseed"
+    },
+    {
+     "who": "gran",
+     "do": "nod",
+     "at": "w2"
+    },
+    {
+     "who": "giant",
+     "do": "face",
+     "at": 0,
+     "face": "aura_glow"
+    },
+    {
+     "who": "giant",
+     "do": "pose",
+     "at": 0,
+     "pose": {
+      "arms.raise": [
+       60,
+       60
+      ],
+      "head.nod": 20
+     },
+     "keep": true
+    }
+   ],
+   "props": [
+    {
+     "prop": "ali_bench",
+     "pos": [
+      -6.0,
+      -4.5,
+      0
+     ]
+    },
+    {
+     "prop": "streetlight",
+     "pos": [
+      -10.5,
+      -5.6,
+      0
+     ],
+     "yaw": 0
+    }
+   ],
+   "dim": [
+    [
+     0,
+     0.5
+    ],
+    [
+     "w3",
+     0.3
+    ]
+   ],
+   "sfx": [
+    [
+     "hit_soft",
+     "w4",
+     1.3
+    ]
+   ],
+   "shots": [
+    {
+     "at": 0,
+     "on": "gran",
+     "size": "medium",
+     "height": "ground",
+     "az": 0,
+     "world_az": true,
+     "move": "push",
+     "amount": 0.3,
+     "punch": "w4"
+    }
+   ],
+   "set": "park",
+   "life": [
+    0,
+    0
+   ],
+   "not_shown": {
+    "sleep": "she says hers does NOT sleep"
+   }
+  }
+ ]
+}
