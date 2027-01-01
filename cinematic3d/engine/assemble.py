@@ -53,7 +53,7 @@ def main(story, frames, out):
                 if sc > 1.005:
                     M = cv2.getRotationMatrix2D((W / 2, al.shape[0] / 2), 0, sc); A, B = (cv2.warpAffine(np.ascontiguousarray(z[..., 0]), M, (W, al.shape[0]))[..., None] for z in (al, s))
                 h = A.shape[0]; jx = int(5 * math.sin(t * 90)) if who == 'king' and t - a < .5 else 0; R = im[y0:y0 + h]; R *= 1 - np.roll(B, jx, 1) * o * .88; R *= 1 - np.roll(A, jx, 1) * o; R += C * np.roll(A, jx, 1) * o
-        if caps and t < caps[0][1] and tl.st.get('ornament', True):       # small gold rule under the title line
+        if caps and t < caps[0][1] and tl.st.get('ornament', False):       # small gold rule under the title line
             o = min(1, t / .15 + .4); w = 190; y = 236 + caps[0][2][0].shape[0]; im[y - 1:y + 2, W // 2 - w:W // 2 + w] = im[y - 1:y + 2, W // 2 - w:W // 2 + w] * (1 - o) + np.array([140, 205, 235]) * o; cv2.circle(im, (W // 2, y), 9, (140, 205, 235), 3, cv2.LINE_AA)
         return np.clip(im, 0, 255).astype(np.uint8).tobytes()
     a = sound.mix(tl); tmp = out + '.wav'; sf.write(tmp, a, 48000)
