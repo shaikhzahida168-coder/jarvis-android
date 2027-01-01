@@ -19,6 +19,15 @@ def caption(text, who):
     a = np.array(im, np.float32) / 255; s = cv2.GaussianBlur(np.array(sh, np.float32) / 255, (0, 0), 3.); s = np.clip(s * 1.25, 0, 1); glow_ = np.clip(cv2.GaussianBlur(s, (0, 0), 16) * .6, 0, 1); s = np.maximum(s, glow_)
     y = np.linspace(0, 1, a.shape[0])[:, None, None]; top, bot = ((255, 250, 232), (240, 208, 140)) if who != 'king' else ((255, 246, 226), (255, 196, 110)); col = np.array(top)[None, None] * (1 - y) + np.array(bot)[None, None] * y
     return a[..., None], s[..., None], np.broadcast_to(col, (*a.shape, 3))[..., ::-1]
+def impact(im, k, c):
+    """Two-tone drawn frame on a hit: k=0 dark on cream, k=1 inverted in colour; speed lines point at c (0..1, 0..1)."""
+    rng = np.random.default_rng(7 + k); g = cv2.GaussianBlur(im.mean(2), (0, 0), 2.5); loc = cv2.GaussianBlur(g, (0, 0), 90); m = np.clip((g - loc * .8 - 18) / 16 + .5, 0, 1); cx, cy = c[0] * W, c[1] * H
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); m = np.maximum(m, np.clip(1.25 - np.hypot(xx - cx, yy - cy) / 330, 0, 1)); L = np.zeros((H, W), np.uint8)
+    for a in rng.uniform(0, 2 * np.pi, 90):
+        r0, w = rng.uniform(560, 900), rng.uniform(.002, .009); q = [(cx + math.cos(a) * r0, cy + math.sin(a) * r0)] + [(cx + math.cos(a + d) * 2400, cy + math.sin(a + d) * 2400) for d in (-w, w)]; cv2.fillPoly(L, [np.array(q, np.int32)], 255, cv2.LINE_AA)
+    if k: m = 1 - m
+    m = np.where(L > 0, (1 - m) * (L / 255.) + m * (1 - L / 255.), m)[..., None]; lo, hi = ((26, 10, 18), (205, 240, 255)) if not k else ((48, 12, 34), (60, 165, 250))
+    return (np.array(lo) * (1 - m) + np.array(hi) * m).astype(np.float32)
 def main(story, frames, out):
     tl = Timeline(story); sz = None; caps = []
     for l in tl.st['lines']:
@@ -27,13 +36,15 @@ def main(story, frames, out):
         for i, (o, t) in enumerate(c): caps.append((l['start'] + o, l['start'] + (c[i + 1][0] if i + 1 < len(c) else l['len'] + .28), caption(t, l['who']), l['who'], len(t)))
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .42 * np.clip(np.hypot((xx - W / 2) / W * 1.05, (yy - H / 2) / H * 1.1) - .28, 0, 1)[..., None] ** 1.2; rng = np.random.default_rng(0); grain = rng.normal(0, 1.5, (8, H, W, 1)).astype(np.float32)
     flashes = [(s['t0'] + s['flash'], 1.) for s in tl.shots if 'flash' in s]
+    hits = {round((s['t0'] + h[0]) * FPS) + k: (k, h[1:]) for s in tl.shots for h in s.get('impact', []) for k in (0, 1)}
     def fr(f):
         im = cv2.imread(f'{frames}/%05d.jpg' % f); t = f / FPS
         im = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4).astype(np.float32); im += (im - cv2.GaussianBlur(im, (0, 0), 1.6)) * .55
         sm = cv2.resize(im, (W // 4, H // 4), interpolation=cv2.INTER_AREA); br = np.clip(sm - 165, 0, 255) * 1.0; bl = cv2.GaussianBlur(br, (0, 0), 7) * .55 + cv2.GaussianBlur(br, (0, 0), 26) * .5; im += cv2.resize(bl, (W, H))
         g = im.mean(2, keepdims=True); im = g + (im - g) * 1.20; x = np.clip(im / 255, 0, 1); x = x + .10 * (x - .5) * (1 - np.abs(2 * x - 1)) * 2; L = x.mean(2, keepdims=True)
         x = x * (1.05 + np.array([.05, .0, -.03], np.float32) * (1 - L) + np.array([-.06, .0, .05], np.float32) * L); im = x * 255 * vig + grain[f % 8]
-        for a, k in flashes:
+        if f in hits: im = impact(im, *hits[f])
+        for a, k in flashes if f not in hits else []:
             q = t - a
             if 0 <= q < .30: im = im + (np.array([170, 225, 255]) - im * .3) * (.75 * k * (1 - q / .30) ** 2)
         for a, b, (al, s, col), who, n in caps:

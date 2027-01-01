@@ -6,7 +6,7 @@ HERO, MARK = [0, -.42, .32], [[.35, -3.9, 0], [-1.3, -4.4, 0], [1.9, -4.8, 0]]
 SIT = [p for p in POSES if p.startswith('sit')]; STAND = [p for p in POSES if not p.startswith('sit') and p not in ('fly', 'flail', 'windup', 'strike')]
 SIZES, MOVES = ['close', 'medium', 'full', 'wide'], ['push', 'pull', 'crash', 'still', 'orbit']
 FX = {
- 'bell': dict(dur=2.0, cast='hero', size='wide', world=dict(hit=[.3, 17], ring=[.3, 15], puff=[.32, 0, .5, .25, 3.4, .3]), shake=[[.3, 0], [.36, 1.2], [1.4, .2]], sfx=[[.3, 'bell', 1.2], [.3, 'boom', .9]], flash=.3),
+ 'bell': dict(dur=2.0, cast='hero', size='wide', world=dict(hit=[.3, 17], ring=[.3, 15], puff=[.32, 0, .5, .25, 3.4, .3]), shake=[[.3, 0], [.36, 1.2], [1.4, .2]], sfx=[[.3, 'bell', 1.2], [.3, 'boom', .9]], flash=.3, impact=[[.31, .5, .35]]),
  'wake': dict(dur=1.8, view='giant', world=dict(glid=[[0, 1], [.5, .06]], rise=[[0, 0], [1.6, 1]], gshake=1, puff=[.1, 8, -60, -1, 30, 4.5]), shake=.35, sfx=[[0, 'rumble', 1.1], [.5, 'rocks', .7]]),
  'wind': dict(dur=1.7, view='giant', world=dict(glid=[[0, .06], [.5, .8]], rise=1, gmouth=[[.15, .05], [.9, 1.4]], army='hide', wind=[[.6, 0], [1.1, 1]], fx=[7, -42, 6]), shake=[[.6, .1], [1, .9]], sfx=[[.1, 'yawn', 1.1], [.8, 'gale', .7]]),
  'sleep': dict(dur=1.75, view='giant', world=dict(rise=[[.45, 1], [1.4, 0]], glid=[[0, .1], [1, 1]], army='hide', puff=[1.3, 8, -60, -1, 32, 5]), shake=[[1.2, 0], [1.4, .9], [1.75, .2]], sfx=[[0, 'lull', .9], [1.35, 'boom', 1.1]]),
@@ -70,7 +70,8 @@ def plan(txt, title, use_llm=True):
         sid = '%02d' % (i + 1)
         if e[0] == 'fx':
             f = json.loads(json.dumps(FX[e[1]])); v = f.pop('view', None); sh = f.pop('shake', 0); sh_ = dict(id=f'{sid}_{e[1]}', dur=f['dur'], world=f['world'], sfx=f['sfx'], cast={})
-            if 'flash' in f: sh_['flash'] = f['flash']
+            for q in ('flash', 'impact'):
+                if q in f: sh_[q] = f[q]
             if v == 'giant': sh_.update(cam=dict(pos=[[0, 5, -21, 3], [1, 6, -26, 5]], look=[8.3, -62, 13.5], fov=52, shake=sh), light=dict(k=0, rim=0, fog=260, sun=5, front=1))
             elif v == 'field': sh_.update(cam=dict(pos=[[0, .3, -3.6, 1.4], [1, .3, -3, 1.4]], look=[0, -15, 3], fov=56, shake=sh))
             elif v == 'range': sh_.update(cam=dict(pos=[[0, .5, -.9, 1.55], [1, .55, -.4, 1.35]], look=[[0, 0, -3.6, 2.2], [1, 0, -4.5, 3.75]], fov=[[0, 48], [1, 70]], shake=sh), light=dict(fog=260))

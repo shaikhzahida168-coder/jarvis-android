@@ -1272,7 +1272,14 @@
      0.9
     ]
    ],
-   "flash": 0.54
+   "flash": 0.54,
+   "impact": [
+    [
+     0.55,
+     0.62,
+     0.33
+    ]
+   ]
   },
   {
    "id": "11_wave",
@@ -1625,6 +1632,13 @@
   },
   {
    "id": "14_yawn",
+   "impact": [
+    [
+     1.0,
+     0.5,
+     0.67
+    ]
+   ],
    "dur": 1.7,
    "why": "a yawn becomes a storm",
    "cam": {
@@ -2193,6 +2207,13 @@
   },
   {
    "id": "19_ting",
+   "impact": [
+    [
+     0.63,
+     0.5,
+     0.3
+    ]
+   ],
    "dur": 1.5,
    "why": "the smallest sound in the film",
    "cam": {
