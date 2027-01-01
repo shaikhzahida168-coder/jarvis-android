@@ -77,11 +77,11 @@ class Giant:
             e = empty(name + 'eye%d' % sx, s.root, T((sx * 6.3, ey, 8.5))); s.eye.append((e, sx)); Build().add(torus(3.35, .8, 40, 10, lambda a, c: 1 + .25 * math.sin(a * 7) * math.cos(a * 3), 1), rock, T((0, .6, 0)), R('X', 90)).obj(name + 'rim', e)
             one(name + 'ball', blob(6, 3, 6, 2, 16), iris, parent=e); p = empty(name + 'pup', e); s.pup.append(p); Build().add(blob(3.3, .8, 3.9, 2, 10), dark, T((0, 1.35, 0))).add(blob(1.1, .5, 1.1, 2, 8), hi, T((.8, 1.75, 1.0))).obj(name + 'pupm', p)
             l = empty(name + 'lid', e, T((0, 0, 3.4))); s.lid.append(l); one(name + 'lidm', blob(7.2, 4.6, 1, 2.6, 14), rock, T((0, .15, -.5)), parent=l)
-        s.mouth = empty(name + 'mouth', s.root, T((0, 13.2, -.5))); Build().add(blob(11, 2.6, 9, 2.3, 18), mat('gmouthin', (.16, .012, .012), .6), T((0, -.4, 0))).add(torus(.5, .07, 40, 8, lambda a, c: 1 + .2 * math.sin(a * 9)), rock, S(11.4, 2.4, 9.4), R('X', 90)).add(blob(6.2, 1.2, 4.6, 2.2, 12), mat('throat', (.03, .003, .004), .9), T((0, .55, -.9))).add(blob(1.7, 1, 1.5, 4, 6), mat('tooth', (.5, .48, .42), .6), T((-1.4, .7, 3.3))).add(blob(1.5, 1, 1.2, 4, 6), mat('tooth', (.5, .48, .42), .6), T((.7, .7, 3.5))).obj(name + 'mouthm', s.mouth)
+        s.mouth = empty(name + 'mouth', s.root, T((0, 13.2, -.5))); Build().add(blob(11, .9, 9, 2.3, 18), mat('gmouthin', (.16, .012, .012), .6), T((0, -.4, 0))).add(torus(.5, .07, 40, 8, lambda a, c: 1 + .2 * math.sin(a * 9)), rock, S(11.4, 24, 9.4), R('X', 90)).add(blob(6.2, .7, 4.6, 2.2, 12), mat('throat', (.03, .003, .004), .9), T((0, .05, -.9))).add(blob(1.7, 1, 1.5, 4, 6), mat('tooth', (.5, .48, .42), .6), T((-1.4, .7, 3.3))).add(blob(1.5, 1, 1.2, 4, 6), mat('tooth', (.5, .48, .42), .6), T((.7, .7, 3.5))).obj(name + 'mouthm', s.mouth)
     def pose(s, rise, lid, mouth, gx, t, shake=0):
         x, y, z = s.loc; k = s.k; s.root.matrix_basis = T((x + shake * math.sin(t * 41) * .25, y, z + rise * 14 * k)) @ R('Z', s.yaw) @ R('X', -3 * rise + 3 * mouth) @ R('Y', 1.5 * math.sin(t * .9) * rise) @ S(k)
         for l, (e, sx), p in zip(s.lid, s.eye, s.pup): l.matrix_basis = T((0, 0, 3.5)) @ S(1, 1, max(.02, 7.0 * lid)); hide(p, lid > .97); p.matrix_basis = T((gx, 0, -.5))
-        s.mouth.matrix_basis = T((0, 13.0, -2.5 * mouth - .5)) @ S(.45 + .55 * mouth, 1, max(.03, mouth)); 
+        s.mouth.matrix_basis = T((0, 13.0 + 1.7 * mouth, -2.5 * mouth - .5)) @ S(.45 + .55 * mouth, 1, max(.03, mouth)); 
 
 class Town:
     """Medieval village square with a great bell. +Y = village, -Y = field, army and mountains."""
