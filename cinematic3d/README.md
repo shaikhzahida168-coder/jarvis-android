@@ -48,6 +48,7 @@ Song files are never committed. Only use tracks you may publish. Without the fil
 | Gravity and collisions of the army (Bullet, cached in `assets/sim`) | `engine/physics.py` |
 | Render (Cycles path tracing on CPU: bounced light, mist volume, depth of field, 180 degree motion blur) | `engine/render.py` |
 | Music and effects, all synthesised, no vocals | `engine/sound.py` |
+| Flicker removal (motion-aligned averaging of neighbour frames) | `engine/steady.py` |
 | Captions, grade, bloom, loudness | `engine/assemble.py` |
 | Quality report | `engine/check.py` |
 

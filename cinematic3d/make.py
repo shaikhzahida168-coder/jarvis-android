@@ -38,7 +38,8 @@ def main():
                         if os.path.exists(f'{fr}/{f:05d}.jpg'): os.remove(f'{fr}/{f:05d}.jpg')
             x += ['--shots', a.shots]
         workers(x, max(1, cores // 2), 2); print('rendered in %.0f min' % ((time.time() - t) / 60))
-    if a.cmd in ('film', 'all'): subprocess.run([sys.executable, '-m', 'engine.assemble', d, fr, mp4], check=True)
+    if a.cmd in ('film', 'all'):
+        subprocess.run([sys.executable, '-m', 'engine.steady', d, fr, fr + '_steady'], check=True); subprocess.run([sys.executable, '-m', 'engine.assemble', d, fr + '_steady', mp4], check=True)
     if a.cmd in ('check', 'film', 'all'):
         from engine.check import report
         report(mp4, d)

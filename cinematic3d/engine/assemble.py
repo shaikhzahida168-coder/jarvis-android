@@ -34,7 +34,7 @@ def main(story, frames, out):
         if 'start' not in l: continue
         c = l['caps']; cut = min([s['t0'] + s['n'] / FPS for s in tl.shots if s['t0'] <= l['start'] + .01 < s['t0'] + s['n'] / FPS] + [1e9])
         for i, (o, t) in enumerate(c): caps.append((l['start'] + o, l['start'] + (c[i + 1][0] if i + 1 < len(c) else max(l['len'], min(l['len'] + .28, cut - l['start']))), caption(t, l['who']), l['who'], len(t)))
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .30 * np.clip(np.hypot((xx - W / 2) / W * 1.05, (yy - H / 2) / H * 1.1) - .28, 0, 1)[..., None] ** 1.2; rng = np.random.default_rng(0); grain = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), .75) for _ in range(8)])[..., None] * 3.4; comic = tl.st.get('comic', False)      # drawn impact frames and coloured flashes only if the story asks for that style
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .30 * np.clip(np.hypot((xx - W / 2) / W * 1.05, (yy - H / 2) / H * 1.1) - .28, 0, 1)[..., None] ** 1.2; rng = np.random.default_rng(0); grain = np.stack([cv2.GaussianBlur(rng.normal(0, 1, (H, W)).astype(np.float32), (0, 0), .75) for _ in range(8)])[..., None] * 1.6; comic = tl.st.get('comic', False)      # drawn impact frames and coloured flashes only if the story asks for that style
     flashes = [(s['t0'] + s['flash'], 1.) for s in tl.shots if 'flash' in s and comic]
     hits = {round((s['t0'] + h[0]) * FPS) + k: (k, h[1:]) for s in tl.shots for h in s.get('impact', []) for k in (0, 1) if comic}
     def fr(f):
