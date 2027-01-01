@@ -1,0 +1,9 @@
+NARRATOR: In this town, nobody feeds Pip's goat.
+KNIGHT: Move, boy! My army is hungry!
+PIP: Bad idea.
+KNIGHT: I said MOVE!
+[bell]
+KNIGHT: What is that noise?
+[wake]
+PIP: The goat.
+NARRATOR: And that's why...

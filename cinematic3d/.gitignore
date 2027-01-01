@@ -1,0 +1,4 @@
+out/
+assets/tex/
+__pycache__/
+stories/_*/
