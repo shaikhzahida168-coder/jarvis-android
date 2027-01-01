@@ -232,4 +232,6 @@ for f in ("angry", "furious", "evil"):                       # the engine's angr
         b = tuple(int(v * k) for v in (x0, 40, x1, 64)); im.paste(im.crop(b).transpose(Image.FLIP_LEFT_RIGHT), b[:2])
     im.save(os.path.join(F, f + "2.png"))
 face("one_eye", "one"); face("glow_sleep", "sleep")
+sub("bounce/tools/story_render.py", ("upscale1080", '# ------------------------------------------------------------------ 3. word captions', 'import upscale1080  # ALI: 720p render -> 1080x1920 before the captions are drawn\nupscale1080.run(fdir)\n# ------------------------------------------------------------------ 3. word captions'))
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "upscale1080.py"), P("bounce/tools/upscale1080.py"))
 print("engine patched")
