@@ -21,6 +21,9 @@ def main():
         if os.path.exists(d + '/story.json'): sys.exit(f'{d} already exists - choose a new name (approved stories are never overwritten)')
         from engine.planner import plan
         os.makedirs(d, exist_ok=True); st = plan(open(a.script).read(), a.name, not a.no_llm); json.dump(st, open(d + '/story.json', 'w'), indent=1); print(len(st['shots']), 'shots,', len(st['cast']), 'characters ->', d + '/story.json')
+    if a.cmd in ('stills', 'render', 'all'):
+        from engine.photo import fetch
+        if not fetch(): print('some photo textures are missing: built-in textures are used there')
     from engine.voice import speak
     speak(json.load(open(d + '/story.json')), d)
     if a.cmd in ('stills', 'all'):

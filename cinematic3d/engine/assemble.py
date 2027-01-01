@@ -42,7 +42,7 @@ def main(story, frames, out):
         im = cv2.resize(im, (W, H), interpolation=cv2.INTER_LANCZOS4).astype(np.float32); im += (im - cv2.GaussianBlur(im, (0, 0), 1.3)) * .30
         # film print: soft halation around real highlights, gentle toe and shoulder, slightly muted colour, warm light / cool shade
         sm = cv2.resize(im, (W // 4, H // 4), interpolation=cv2.INTER_AREA); br = np.clip(sm - 190, 0, 255); im += cv2.resize(cv2.GaussianBlur(br, (0, 0), 5) * np.array([.10, .16, .34], np.float32) + cv2.GaussianBlur(br, (0, 0), 24) * .22, (W, H))
-        x = np.clip(im / 255, 0, 1.15); L = (x @ np.array([.114, .587, .299], np.float32))[..., None]; x = L + (x - L) * (.94 - .22 * np.clip((L - .7) / .3, 0, 1)); x = x + .16 * (x - .42) * np.clip(1 - np.abs(2 * np.clip(x, 0, 1) - 1), 0, 1); x = np.where(x > .82, .82 + (1 - np.exp(-(x - .82) / .18)) * .17, x); x = .012 + x * .988
+        x = np.clip(im / 255, 0, 1.15) ** .90 * 1.05; L = (x @ np.array([.114, .587, .299], np.float32))[..., None]; x = L + (x - L) * (.94 - .22 * np.clip((L - .7) / .3, 0, 1)); x = x + .16 * (x - .42) * np.clip(1 - np.abs(2 * np.clip(x, 0, 1) - 1), 0, 1); x = np.where(x > .82, .82 + (1 - np.exp(-(x - .82) / .18)) * .17, x); x = .012 + x * .988
         x = x * (1.03 + np.array([.035, .004, -.02], np.float32) * (1 - L) + np.array([-.045, .0, .03], np.float32) * L); im = x * 255 * vig + grain[f % 8] * (1.25 - .7 * np.abs(2 * L - .8))
         if f in hits: im = impact(im, *hits[f])
         for a, k in flashes if f not in hits else []:

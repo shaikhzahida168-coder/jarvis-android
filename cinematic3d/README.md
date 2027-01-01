@@ -4,6 +4,7 @@ Script in, finished 9:16 Short out. Blender (Python), no paid tools, no Roblox S
 
 ```
 pip install -r requirements.txt        # Python 3.13, plus ffmpeg
+python3 -m engine.photo                # once: free CC0 scanned textures and sky (Poly Haven, 56 MB)
 python3 make.py all my_story script.txt
 ```
 
@@ -41,7 +42,11 @@ Song files are never committed. Only use tracks you may publish. Without the fil
 | Poses, expressions, walking, easing | `engine/anim.py` |
 | Town, army, giants, wind, dust, light | `engine/world.py` |
 | Shot plan, camera, lip sync, blinking | `engine/director.py` |
-| Render (Cycles, CPU) | `engine/render.py` |
+| Scanned stone, wood, leather, cloth, grass, sky light (CC0 Poly Haven) | `engine/photo.py` |
+| Materials: skin with subsurface light, pores and freckles, worn metal, wet eyes, grime | `engine/mats.py`, `engine/textures.py` |
+| Single hairs, beard, eyebrows, lashes, wool fuzz, grass | `engine/strands.py` |
+| Gravity and collisions of the army (Bullet, cached in `assets/sim`) | `engine/physics.py` |
+| Render (Cycles path tracing on CPU: bounced light, mist volume, depth of field, 180 degree motion blur) | `engine/render.py` |
 | Music and effects, all synthesised, no vocals | `engine/sound.py` |
 | Captions, grade, bloom, loudness | `engine/assemble.py` |
 | Quality report | `engine/check.py` |
@@ -50,7 +55,10 @@ Song files are never committed. Only use tracks you may publish. Without the fil
 
 ## Limits
 - One place so far (`bell_town`). A new place is a new class in `engine/world.py`, added to `PLACES`.
-- Frames render at 720x1280, 24 fps and are scaled to 1080x1920. About 4 s per frame on 4 CPU cores. `--res 1080x1920` in `engine/render.py` renders natively (2.25x the pixels, time not measured).
+- Frames render at 648x1152, 24 fps, 4 samples plus denoising, and are scaled to 1080x1920. About 13 s per frame on 4 CPU cores: a 45 s film takes about 4 hours. `--quick` gives a fast draft.
+- Light is path traced for two bounces; further bounces are estimated from sky visibility to keep the time down.
+- Materials, hair, light and physics aim at realism; the characters stay stylised block people.
+- `"comic": true` in `story.json` brings back the drawn impact frames and coloured flashes.
 - New actions beyond the pose list and the seven events need code.
 
 ## What came from the "roblox-in-this-town" skill
