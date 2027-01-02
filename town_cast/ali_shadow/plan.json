@@ -1915,7 +1915,7 @@
    ]
   },
   {
-   "text": "Bruno ran. But his own shadow stayed. And bowed.",
+   "text": "Bruno ran. But his own shadow stayed.",
    "look": "dusk",
    "place": {
     "bald": [
@@ -1988,24 +1988,6 @@
      "at": "w2",
      "to": 0,
      "dur": 0.4
-    },
-    {
-     "who": "bshadow",
-     "do": "pose",
-     "at": "w8-0.1",
-     "pose": {
-      "torso.pitch": 62,
-      "head.nod": 18,
-      "rarm.swing": 75,
-      "rarm.twist": 55,
-      "larm.swing": -35
-     },
-     "keep": true
-    },
-    {
-     "who": "shadow",
-     "do": "nod",
-     "at": "w8+0.3"
     }
    ],
    "props": [
@@ -2082,11 +2064,6 @@
     [
      "ui_pop",
      "w2",
-     0.7
-    ],
-    [
-     "boing",
-     "w8",
      0.7
     ]
    ],

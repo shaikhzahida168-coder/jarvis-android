@@ -76,10 +76,10 @@ beat("Ten guys. Gone! Twenty. Gone! Bruno's hat? Still in the air.", look="dusk"
      shots=[sh(0, "prop:fight", "medium", "chest", 24, move="push", amount=.2, kick="w2"), sh("w3", "prop:mob2", "medium", "chest", 34, move="pull", amount=.25, kick="w5"), sh("w6", "prop:hatshot", "medium", "chest", 12, move="push", amount=.15)],
      frames=[dict(name="fight", pos=[6.5, 1.0, 0], size=[14, 8, 9]), dict(name="mob2", pos=[11, .6, 0], size=[12, 9, 13]), dict(name="hatshot", pos=[6.5, .6, 0], size=[4, 3, 11.5])])
 
-beat("Bruno ran. But his own shadow stayed. And bowed.", look="dusk", place={"bald": [1.0, 1.2, -20], "bshadow": [1.0, 1.2, 50, 9], "shadow": [-4.6, .4, -84]}, scale={"bald": 1.35, "bshadow": 1.35},
+beat("Bruno ran. But his own shadow stayed.", look="dusk", place={"bald": [1.0, 1.2, -20], "bshadow": [1.0, 1.2, 50, 9], "shadow": [-4.6, .4, -84]}, scale={"bald": 1.35, "bshadow": 1.35},
      do=[d("bald", "face", 0, face="scream"), d("bald", "pose", 0, pose="both_arms_up", keep=True), d("bald", "run", .32, to=[24, 2.2], stop=False), d("shadow", "face", 0, face="aura_glow"), d("shadow", "pose", 0, pose="arms_crossed", keep=True), d("bshadow", "face", 0, face="glow_sleep"),
-         d("bshadow", "sink", "w2", to=0, dur=.4), d("bshadow", "pose", "w8-0.1", pose={"torso.pitch": 62, "head.nod": 18, "rarm.swing": 75, "rarm.twist": 55, "larm.swing": -35}, keep=True), d("shadow", "nod", "w8+0.3")],
-     props=[light, glow(), pool(1.0, 1.2, ((0, 2.2), (5, 2.2)))], contacts=[["bald", "bshadow", "w0", "w4"]], sfx=[["whoosh", 0, .9], ["ui_pop", "w2", .7], ["boing", "w8", .7]],
+         d("bshadow", "sink", "w2", to=0, dur=.4)],
+     props=[light, glow(), pool(1.0, 1.2, ((0, 2.2), (5, 2.2)))], contacts=[["bald", "bshadow", "w0", "w4"]], sfx=[["whoosh", 0, .9], ["ui_pop", "w2", .7]],
      shots=[sh(0, ["bald", "shadow"], "group", "chest", 10, move="push", amount=.25), sh("w4", ["bshadow", "shadow"], "group", "chest", -12, move="push", amount=.25)])
 
 beat("Ali opened one eye. \"Done?\"", look="dusk", place={"ali": ALI}, do=sleepy + [d("ali", "face", "w1+0.1", face="one_eye")], props=[light, glow()], sfx=[["ui_pop", "w1+0.1", .9]],
